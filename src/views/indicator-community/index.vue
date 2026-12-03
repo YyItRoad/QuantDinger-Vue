@@ -14,10 +14,10 @@
       </a-tab-pane>
     </a-tabs>
 
-    <div v-show="activeTab === 'market'" class="market-header">
-      <div class="market-header__workspace">
-        <div class="market-filter-bar">
-          <div class="market-filter-bar__primary">
+    <template v-if="activeTab === 'market'">
+      <div class="market-catalog-shell">
+        <div class="market-catalog-toolbar">
+          <div class="market-catalog-toolbar__top">
             <a-radio-group
               v-model="marketAssetType"
               button-style="solid"
@@ -31,160 +31,160 @@
                 {{ $t('community.tabScriptTemplates') }} ({{ marketAssetCounts.script_template }})
               </a-radio-button>
             </a-radio-group>
-            <a-input-search
-              v-model="filters.keyword"
-              :placeholder="$t('community.searchPlaceholder')"
-              :enter-button="$t('community.applyFilters')"
-              class="market-search"
-              allow-clear
-              @search="handleSearch"
-              @pressEnter="handleSearch"
-            />
             <a-button type="link" class="market-purchases-btn" @click="showMyPurchases = true">
               <a-icon type="shopping" />
               {{ $t('community.myPurchases') }}
             </a-button>
           </div>
-          <div class="market-filter-bar__secondary">
-            <a-radio-group v-model="filters.pricingType" button-style="solid" class="market-pricing-tabs" @change="handleFilterChange">
-              <a-radio-button value="">{{ $t('community.all') }}</a-radio-button>
-              <a-radio-button value="free">{{ $t('community.freeOnly') }}</a-radio-button>
-              <a-radio-button value="paid">{{ $t('community.paidOnly') }}</a-radio-button>
-              <a-radio-button value="vip_free">{{ $t('community.vipFree') }}</a-radio-button>
+
+          <div class="market-catalog-toolbar__discovery">
+            <a-radio-group v-model="filters.sortBy" button-style="solid" class="market-discovery-tabs" @change="handleDiscoverySortChange">
+              <a-tooltip v-for="option in marketDiscoveryOptions" :key="option.value" :title="option.hint">
+                <a-radio-button :value="option.value">
+                  {{ option.label }}
+                  <span v-if="option.value === 'newest' && marketNewAssetCounts[marketAssetType]" class="market-new-count">
+                    {{ marketNewAssetCounts[marketAssetType] }}
+                  </span>
+                </a-radio-button>
+              </a-tooltip>
             </a-radio-group>
-            <a-select v-model="filters.codeVisibility" class="market-filter-select" @change="handleFilterChange">
-              <a-select-option value="">{{ $t('community.codeVisibilityAll') }}</a-select-option>
-              <a-select-option value="visible">{{ $t('community.codeVisible') }}</a-select-option>
-              <a-select-option value="hidden">{{ $t('community.codeHidden') }}</a-select-option>
-            </a-select>
-            <a-select v-model="filters.sortBy" class="market-sort-select" @change="handleFilterChange">
-              <a-select-option
-                v-for="option in marketSortOptions"
-                :key="option.value"
-                :value="option.value"
-              >
+            <a-input-search
+              v-model="filters.keyword"
+              :placeholder="marketSearchPlaceholder"
+              class="market-search"
+              allow-clear
+              @search="handleSearch"
+              @pressEnter="handleSearch"
+            />
+            <a-select v-model="filters.sortBy" class="market-sort-select" @change="handleDiscoverySortChange">
+              <a-select-option v-for="option in marketDiscoveryOptions" :key="option.value" :value="option.value">
                 {{ option.label }}
               </a-select-option>
             </a-select>
-            <a-button :type="showMarketFilters ? 'primary' : 'default'" @click="showMarketFilters = !showMarketFilters">
-              <a-icon type="filter" />
-              {{ $t('community.moreFilters') }}
-            </a-button>
-            <a-button class="market-reset-btn" @click="resetMarketFilters">
-              <a-icon type="reload" />
-              {{ $t('community.resetFilters') }}
-            </a-button>
+            <a-radio-group v-model="marketViewMode" button-style="solid" class="market-view-toggle">
+              <a-radio-button value="grid"><a-icon type="appstore" /> {{ $t('community.catalog.visualGrid') }}</a-radio-button>
+              <a-radio-button value="compact"><a-icon type="unordered-list" /> {{ $t('community.catalog.compactList') }}</a-radio-button>
+            </a-radio-group>
           </div>
         </div>
-      </div>
 
-      <transition name="market-filters">
-        <div v-if="showMarketFilters" class="market-advanced-filters">
-          <div class="price-range-filter">
-            <a-input-number
-              v-model="filters.minPrice"
-              :min="0"
-              :precision="0"
-              :placeholder="$t('community.minPrice')"
-              @pressEnter="handleFilterChange"
-            />
-            <span class="price-range-filter__dash">-</span>
-            <a-input-number
-              v-model="filters.maxPrice"
-              :min="0"
-              :precision="0"
-              :placeholder="$t('community.maxPrice')"
-              @pressEnter="handleFilterChange"
-            />
-            <a-button type="primary" class="price-range-filter__apply" @click="handleFilterChange">
-              {{ $t('community.applyFilters') }}
-            </a-button>
-          </div>
-          <template v-if="marketAssetType === 'script_template'">
-            <a-select v-model="filters.market" class="strategy-filter-select" :placeholder="$t('community.filterMarket')" allow-clear @change="handleFilterChange">
-              <a-select-option v-for="option in strategyMarketOptions" :key="option.value" :value="option.value">
-                {{ strategyMarketLabel(option) }}
-              </a-select-option>
-            </a-select>
-            <a-select v-model="filters.bindingMode" class="strategy-filter-select" :placeholder="$t('community.filterBinding')" allow-clear @change="handleFilterChange">
-              <a-select-option v-for="value in strategyBindingModes" :key="value" :value="value">{{ $t(`community.binding.${value}`) }}</a-select-option>
-            </a-select>
-            <a-select v-model="filters.strategyType" class="strategy-filter-select" :placeholder="$t('community.filterStrategyType')" allow-clear @change="handleFilterChange">
-              <a-select-option value="cta">{{ $t('community.strategyType.cta') }}</a-select-option>
-              <a-select-option value="portfolio">{{ $t('community.strategyType.portfolio') }}</a-select-option>
-            </a-select>
-            <a-select v-model="filters.marketType" class="strategy-filter-select" :placeholder="$t('community.filterMarketType')" allow-clear @change="handleFilterChange">
-              <a-select-option value="spot">Spot</a-select-option>
-              <a-select-option value="swap">Swap</a-select-option>
-            </a-select>
-            <a-select v-model="filters.directionMode" class="strategy-filter-select" :placeholder="$t('community.filterDirection')" allow-clear @change="handleFilterChange">
-              <a-select-option v-for="value in strategyDirections" :key="value" :value="value">{{ $t(`community.direction.${value}`) }}</a-select-option>
-            </a-select>
-            <a-select v-model="filters.leverage" class="strategy-filter-select" :placeholder="$t('community.filterLeverage')" allow-clear @change="handleFilterChange">
-              <a-select-option value="yes">{{ $t('community.leverageDeclared') }}</a-select-option>
-              <a-select-option value="no">{{ $t('community.contractNoLeverage') }}</a-select-option>
-            </a-select>
-          </template>
+        <div class="market-catalog-workspace">
+          <aside class="market-filter-rail">
+            <div class="market-filter-rail__head">
+              <strong>
+                <a-icon type="filter" /> {{ $t('community.catalog.filters') }}
+                <span v-if="activeMarketFilterCount" class="market-filter-count">{{ activeMarketFilterCount }}</span>
+              </strong>
+              <a-button type="link" size="small" :disabled="!activeMarketFilterCount" @click="resetMarketFilters">
+                {{ $t('community.catalog.clearAll') }}
+              </a-button>
+            </div>
+
+            <section class="market-filter-section">
+              <h4>{{ $t('community.catalog.price') }}</h4>
+              <a-radio-group v-model="filters.pricingType" class="market-filter-options" @change="handleFilterChange">
+                <a-radio value="">{{ $t('community.all') }}</a-radio>
+                <a-radio value="free">{{ $t('community.freeOnly') }}</a-radio>
+                <a-radio value="paid">{{ $t('community.paidOnly') }}</a-radio>
+                <a-radio value="vip_free">{{ $t('community.vipFree') }}</a-radio>
+              </a-radio-group>
+              <div class="market-price-range">
+                <a-input-number v-model="filters.minPrice" :min="0" :precision="0" :placeholder="$t('community.minPrice')" />
+                <span>–</span>
+                <a-input-number v-model="filters.maxPrice" :min="0" :precision="0" :placeholder="$t('community.maxPrice')" />
+              </div>
+              <a-button size="small" block @click="handleFilterChange">{{ $t('community.applyFilters') }}</a-button>
+            </section>
+
+            <section class="market-filter-section">
+              <h4>{{ $t('community.codeVisibility') }}</h4>
+              <a-radio-group v-model="filters.codeVisibility" class="market-filter-options" @change="handleFilterChange">
+                <a-radio value="">{{ $t('community.all') }}</a-radio>
+                <a-radio value="visible">{{ $t('community.codeVisible') }}</a-radio>
+                <a-radio value="hidden">{{ $t('community.codeHidden') }}</a-radio>
+              </a-radio-group>
+            </section>
+
+            <template v-if="marketAssetType === 'script_template'">
+              <section class="market-filter-section">
+                <h4>{{ $t('community.catalog.market') }}</h4>
+                <a-select v-model="filters.market" :placeholder="$t('community.all')" allow-clear @change="handleFilterChange">
+                  <a-select-option v-for="option in strategyMarketOptions" :key="option.value" :value="option.value">
+                    {{ strategyMarketLabel(option) }}
+                  </a-select-option>
+                </a-select>
+              </section>
+              <section class="market-filter-section">
+                <h4>{{ $t('community.filterStrategyType') }}</h4>
+                <a-select v-model="filters.strategyType" :placeholder="$t('community.all')" allow-clear @change="handleFilterChange">
+                  <a-select-option value="cta">{{ $t('community.strategyType.cta') }}</a-select-option>
+                  <a-select-option value="portfolio">{{ $t('community.strategyType.portfolio') }}</a-select-option>
+                </a-select>
+              </section>
+              <section class="market-filter-section">
+                <h4>{{ $t('community.filterDirection') }}</h4>
+                <a-select v-model="filters.directionMode" :placeholder="$t('community.all')" allow-clear @change="handleFilterChange">
+                  <a-select-option v-for="value in strategyDirections" :key="value" :value="value">{{ $t(`community.direction.${value}`) }}</a-select-option>
+                </a-select>
+              </section>
+              <section class="market-filter-section">
+                <h4>{{ $t('community.filterBinding') }}</h4>
+                <a-select v-model="filters.bindingMode" :placeholder="$t('community.all')" allow-clear @change="handleFilterChange">
+                  <a-select-option v-for="value in strategyBindingModes" :key="value" :value="value">{{ $t(`community.binding.${value}`) }}</a-select-option>
+                </a-select>
+              </section>
+            </template>
+          </aside>
+
+          <main ref="marketResultsStart" class="market-results">
+            <div v-if="marketAssetType === 'script_template'" class="market-strategy-risk">
+              <a-icon type="safety-certificate" />
+              <span>{{ $t('community.catalog.strategyRiskNote') }}</span>
+            </div>
+            <div class="market-result-summary">
+              <span>{{ $t('community.catalog.showing', { shown: indicators.length, total: pagination.total }) }}</span>
+            </div>
+
+            <a-spin :spinning="loading && pagination.current === 1">
+              <a-empty v-if="indicators.length === 0 && !loading" class="market-empty" :description="$t('community.catalog.emptyTitle')">
+                <a-button type="primary" class="market-empty__action" @click="resetMarketFilters">
+                  <a-icon type="reload" />
+                  {{ $t('community.catalog.clearFilters') }}
+                </a-button>
+              </a-empty>
+              <market-catalog-list
+                v-else-if="marketViewMode === 'compact'"
+                :items="indicators"
+                :asset-type="marketAssetType"
+                :is-dark-theme="isDarkTheme"
+                :sort-key="catalogSort.key"
+                :sort-order="catalogSort.order"
+                @open="openDetail"
+                @sort-change="handleCatalogSortChange"
+              />
+              <div v-else class="indicator-grid">
+                <indicator-card
+                  v-for="item in indicators"
+                  :key="item.id"
+                  :indicator="item"
+                  @click="openDetail(item)"
+                />
+              </div>
+            </a-spin>
+
+            <div v-if="hasMoreMarketItems" class="market-load-more">
+              <a-button :loading="loading && pagination.current > 1" @click="loadMoreMarketItems">
+                {{ $t('community.loadMore') }}
+                <a-icon type="down" />
+              </a-button>
+            </div>
+          </main>
         </div>
-      </transition>
-    </div>
 
-    <div v-if="activeTab === 'market' && marketAssetType === 'script_template' && activeStrategyFilterChips.length" class="strategy-filter-summary">
-      <span class="strategy-filter-summary__label"><a-icon type="safety-certificate" /> {{ $t('community.strategyFilters') }}</span>
-      <a-tag v-for="chip in activeStrategyFilterChips" :key="chip.key" closable @close.prevent="clearStrategyFilter(chip.key)">{{ chip.label }}</a-tag>
-      <a-button type="link" size="small" @click="resetMarketFilters">{{ $t('community.resetFilters') }}</a-button>
-    </div>
-
-    <template v-if="activeTab === 'market'">
-      <marketplace-spotlight
-        v-if="indicators.length > 0 && !loading"
-        :featured="featuredIndicator"
-        :hot-items="hotIndicators"
-        :dark="isDarkTheme"
-        @select="openDetail"
-      />
-
-      <div v-if="pagination.total > 0" ref="marketResultsStart" class="market-section-heading">
-        <div class="market-section-heading__title">
-          <h3>{{ $t('community.all') }} · {{ currentMarketAssetLabel }}</h3>
-          <span>{{ pagination.total }} {{ $t('community.items') }}</span>
+        <div class="market-risk-tip">
+          <a-icon type="safety-certificate" />
+          <span>{{ $t('community.marketRiskTip') }}</span>
         </div>
-        <a-pagination
-          v-if="pagination.total > pagination.pageSize"
-          simple
-          :current="pagination.current"
-          :total="pagination.total"
-          :page-size="pagination.pageSize"
-          @change="handlePageChange"
-        />
-      </div>
-
-      <a-spin :spinning="loading">
-        <div v-if="indicators.length === 0 && !loading" class="empty-state empty-state--blank" />
-        <div v-else class="indicator-grid">
-          <indicator-card
-            v-for="item in indicators"
-            :key="item.id"
-            :indicator="item"
-            @click="openDetail(item)"
-          />
-        </div>
-      </a-spin>
-
-      <div v-if="pagination.total > 0" class="pagination-wrapper">
-        <a-pagination
-          :current="pagination.current"
-          :total="pagination.total"
-          :page-size="pagination.pageSize"
-          :show-total="(total) => `${$t('community.total')} ${total} ${$t('community.items')}`"
-          show-quick-jumper
-          @change="handlePageChange"
-        />
-      </div>
-
-      <div class="market-risk-tip">
-        <a-icon type="safety-certificate" />
-        <span>{{ $t('community.marketRiskTip') }}</span>
       </div>
     </template>
 
@@ -534,7 +534,7 @@ import { mapState } from 'vuex'
 import IndicatorCard from './components/IndicatorCard.vue'
 import IndicatorDetail from './components/IndicatorDetail.vue'
 import AuthorDashboard from './components/AuthorDashboard.vue'
-import MarketplaceSpotlight from './components/MarketplaceSpotlight.vue'
+import MarketCatalogList from './components/MarketCatalogList.vue'
 import request from '@/utils/request'
 import { loadEnabledMarketOptions } from '@/utils/marketModules'
 
@@ -544,7 +544,7 @@ export default {
     IndicatorCard,
     IndicatorDetail,
     AuthorDashboard,
-    MarketplaceSpotlight
+    MarketCatalogList
   },
   computed: {
     ...mapState({
@@ -592,35 +592,39 @@ export default {
       }
       return { min, max }
     },
-    defaultMarketSort () {
-      return this.marketAssetType === 'indicator' ? 'hot' : 'score'
+    requestSortBy () {
+      if (this.catalogSort.key) return this.catalogSort.key
+      return this.filters.sortBy
     },
-    currentMarketAssetLabel () {
-      return this.marketAssetType === 'script_template'
-        ? this.$t('community.tabScriptTemplates')
-        : this.$t('community.tabIndicators')
+    requestSortOrder () {
+      return this.catalogSort.key ? this.catalogSort.order : undefined
     },
-    featuredIndicator () {
-      return this.indicators.length ? this.indicators[0] : null
-    },
-    hotIndicators () {
-      return this.indicators.slice(1, 3)
-    },
-    marketSortOptions () {
-      const common = [
-        { value: 'newest', label: this.$t('community.sortNewest') },
-        { value: 'hot', label: this.$t('community.sortHot') },
-        { value: 'rating', label: this.$t('community.sortRating') },
-        { value: 'price_asc', label: this.$t('community.sortPriceLow') },
-        { value: 'price_desc', label: this.$t('community.sortPriceHigh') }
-      ]
-      if (this.marketAssetType === 'indicator') {
-        return common
-      }
+    marketDiscoveryOptions () {
       return [
-        { value: 'score', label: this.$t('community.sortScore') },
-        ...common
+        { value: 'recommended', label: this.$t('community.catalog.recommended'), hint: this.$t('community.catalog.recommendedHint') },
+        { value: 'newest', label: this.$t('community.catalog.newArrivals'), hint: this.$t('community.catalog.newArrivalsHint') },
+        { value: 'hot', label: this.$t('community.catalog.trending'), hint: this.$t('community.catalog.trendingHint') },
+        { value: 'rating', label: this.$t('community.catalog.topRated'), hint: this.$t('community.catalog.topRatedHint') },
+        { value: 'random', label: this.$t('community.catalog.random'), hint: this.$t('community.catalog.randomHint') }
       ]
+    },
+    activeMarketFilterCount () {
+      const keys = ['keyword', 'pricingType', 'codeVisibility', 'minPrice', 'maxPrice']
+      if (this.marketAssetType === 'script_template') {
+        keys.push('market', 'strategyType', 'directionMode', 'bindingMode', 'marketType', 'leverage')
+      }
+      return keys.reduce((count, key) => {
+        const value = this.filters[key]
+        return count + (value !== '' && value !== null && value !== undefined ? 1 : 0)
+      }, 0)
+    },
+    marketSearchPlaceholder () {
+      return this.$t(this.marketAssetType === 'script_template'
+        ? 'community.catalog.searchStrategies'
+        : 'community.catalog.searchIndicators')
+    },
+    hasMoreMarketItems () {
+      return this.indicators.length < this.pagination.total
     },
     activeStrategyFilterChips () {
       const f = this.filters
@@ -645,14 +649,22 @@ export default {
         indicator: 0,
         script_template: 0
       },
+      marketNewAssetCounts: {
+        indicator: 0,
+        script_template: 0
+      },
       indicators: [],
+      catalogSort: {
+        key: '',
+        order: ''
+      },
       filters: {
         keyword: '',
         pricingType: '',
         codeVisibility: '',
         minPrice: undefined,
         maxPrice: undefined,
-        sortBy: 'hot',
+        sortBy: 'recommended',
         market: undefined,
         marketType: undefined,
         bindingMode: undefined,
@@ -660,13 +672,14 @@ export default {
         directionMode: undefined,
         leverage: undefined
       },
+      marketViewMode: 'grid',
       showMarketFilters: false,
       strategyMarketOptions: [],
       strategyBindingModes: ['fixed', 'parameterized', 'universe', 'portfolio'],
       strategyDirections: ['long_only', 'short_only', 'one_way', 'both'],
       pagination: {
         current: 1,
-        pageSize: 12,
+        pageSize: 24,
         total: 0
       },
       detailVisible: false,
@@ -707,6 +720,27 @@ export default {
     }
   },
   watch: {
+    '$route' (to, from) {
+      if (to.path === '/indicator-community' && to.path === from.path && to.query.asset_type !== from.query.asset_type) {
+        if (this.applyMarketRoute()) this.loadIndicators()
+      }
+    },
+    '$route.query.listing' (value) {
+      const id = Number(value)
+      if (Number.isFinite(id) && id > 0 && id !== this.selectedIndicatorId) {
+        this.openDetailById(id)
+      }
+    },
+    '$i18n.locale' () {
+      this.pagination.current = 1
+      this.loadIndicators()
+      if (this.showMyPurchases) {
+        this.loadMyPurchases()
+      }
+      if (this.activeTab === 'review' && this.isAdmin) {
+        this.loadPendingIndicators()
+      }
+    },
     showMyPurchases (val) {
       if (val) {
         this.loadMyPurchases()
@@ -723,14 +757,43 @@ export default {
   },
   async mounted () {
     const q = this.$route.query
-    if (q && q.asset_type) {
-      this.marketAssetType = String(q.asset_type)
-      this.filters.sortBy = this.defaultMarketSort
-    }
+    this.applyMarketRoute()
     await this.loadStrategyMarketOptions()
     this.loadIndicators()
+    const listingId = Number(q && q.listing)
+    if (Number.isFinite(listingId) && listingId > 0) {
+      this.openDetailById(listingId)
+    }
+  },
+  activated () {
+    this.applyMarketRoute()
+    if (!this._refreshOnNextActivation) return
+    this._refreshOnNextActivation = false
+    if (this.activeTab === 'review' && this.isAdmin) {
+      this.loadPendingIndicators()
+      this.loadReviewStats()
+      return
+    }
+    if (this.activeTab === 'market') {
+      this.loadIndicators()
+    }
+  },
+  deactivated () {
+    this._refreshOnNextActivation = true
   },
   methods: {
+    applyMarketRoute () {
+      const assetType = this.$route.query.asset_type
+      if (this.$route.path !== '/indicator-community' || !['indicator', 'script_template'].includes(assetType)) return false
+      const changed = this.activeTab !== 'market' || this.marketAssetType !== assetType
+      this.activeTab = 'market'
+      if (changed) {
+        this.marketAssetType = assetType
+        this.pagination.current = 1
+        this.filters.sortBy = 'recommended'
+      }
+      return changed
+    },
     async loadStrategyMarketOptions () {
       this.strategyMarketOptions = await loadEnabledMarketOptions()
       const supported = this.strategyMarketOptions.map(option => option.value)
@@ -747,7 +810,7 @@ export default {
       return option.label || option.value
     },
 
-    async loadIndicators () {
+    async loadIndicators ({ append = false } = {}) {
       this.loading = true
       try {
         const res = await request({
@@ -762,7 +825,8 @@ export default {
             code_visibility: this.filters.codeVisibility || undefined,
             min_price: this.normalizedPriceRange.min,
             max_price: this.normalizedPriceRange.max,
-            sort_by: this.filters.sortBy,
+            sort_by: this.requestSortBy,
+            sort_order: this.requestSortOrder,
             asset_type: this.marketAssetType,
             market: this.marketAssetType === 'script_template' ? this.filters.market : undefined,
             market_type: this.marketAssetType === 'script_template' ? this.filters.marketType : undefined,
@@ -773,7 +837,13 @@ export default {
           }
         })
         if (res.code === 1) {
-          this.indicators = res.data.items || []
+          const nextItems = res.data.items || []
+          if (append) {
+            const seen = new Set(this.indicators.map(item => item.id))
+            this.indicators = this.indicators.concat(nextItems.filter(item => !seen.has(item.id)))
+          } else {
+            this.indicators = nextItems
+          }
           this.pagination.total = Number(res.data.total || 0)
           const counts = res.data.asset_type_counts || {}
           const currentTypeCount = this.pagination.total
@@ -784,6 +854,11 @@ export default {
             script_template: counts.script_template === undefined
               ? (this.marketAssetType === 'script_template' ? currentTypeCount : this.marketAssetCounts.script_template)
               : Number(counts.script_template || 0)
+          }
+          const newCounts = res.data.new_asset_type_counts || {}
+          this.marketNewAssetCounts = {
+            indicator: Number(newCounts.indicator || 0),
+            script_template: Number(newCounts.script_template || 0)
           }
           // Keep current page in range if backend total changed.
           const totalPages = Math.max(1, Math.ceil(this.pagination.total / this.pagination.pageSize))
@@ -829,9 +904,21 @@ export default {
       this.loadIndicators()
     },
 
+    handleDiscoverySortChange () {
+      this.catalogSort = { key: '', order: '' }
+      this.handleFilterChange()
+    },
+
+    handleCatalogSortChange ({ key, order }) {
+      this.catalogSort = { key, order }
+      this.pagination.current = 1
+      this.loadIndicators().catch(() => undefined)
+    },
+
     handleMarketAssetTypeChange () {
       this.pagination.current = 1
-      this.filters.sortBy = this.defaultMarketSort
+      this.filters.sortBy = 'recommended'
+      this.catalogSort = { key: '', order: '' }
       this.loadIndicators()
     },
 
@@ -843,13 +930,14 @@ export default {
     },
 
     resetMarketFilters () {
+      this.catalogSort = { key: '', order: '' }
       this.filters = {
         keyword: '',
         pricingType: '',
         codeVisibility: '',
         minPrice: undefined,
         maxPrice: undefined,
-        sortBy: this.defaultMarketSort,
+        sortBy: 'recommended',
         market: undefined,
         marketType: undefined,
         bindingMode: undefined,
@@ -859,6 +947,12 @@ export default {
       }
       this.pagination.current = 1
       this.loadIndicators()
+    },
+
+    async loadMoreMarketItems () {
+      if (this.loading || !this.hasMoreMarketItems) return
+      this.pagination.current += 1
+      await this.loadIndicators({ append: true })
     },
 
     async handlePageChange (page) {
@@ -1288,9 +1382,359 @@ export default {
 
 <style lang="less" scoped>
 .indicator-community-container {
-  padding: 24px;
+  --market-font-body: 14px;
+  --market-font-control: 13px;
+  --market-font-small: 12px;
+  --market-font-section: 20px;
+  padding: var(--qd-page-gutter, 16px);
   min-height: calc(100vh - 120px);
   background: #f5f5f5;
+  font-size: var(--market-font-body);
+  line-height: 1.5;
+
+  .market-catalog-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .market-catalog-toolbar {
+    overflow: hidden;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.035);
+
+    &__top,
+    &__discovery {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      padding: 10px 12px;
+    }
+
+    &__top {
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+    }
+
+    &__discovery {
+      flex-wrap: wrap;
+    }
+
+    .market-search {
+      flex: 1 1 260px;
+      min-width: 210px;
+      max-width: 430px;
+      margin-left: auto;
+    }
+
+    .market-sort-select {
+      width: 148px;
+      display: none;
+    }
+
+    ::v-deep .ant-radio-group {
+      display: inline-flex;
+    }
+
+    ::v-deep .ant-radio-button-wrapper,
+    ::v-deep .ant-btn,
+    ::v-deep .ant-select-selection,
+    ::v-deep .ant-input,
+    ::v-deep .ant-input-search-button {
+      height: 36px;
+      font-size: var(--market-font-control);
+      border-radius: 6px;
+    }
+
+    ::v-deep .ant-radio-button-wrapper {
+      line-height: 34px;
+    }
+
+    ::v-deep .ant-select-selection__rendered {
+      line-height: 34px;
+    }
+  }
+
+  .market-discovery-tabs {
+    flex-shrink: 0;
+  }
+
+  .market-asset-tabs,
+  .market-discovery-tabs,
+  .market-view-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    overflow: visible;
+    padding: 2px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #f8fafc;
+
+    ::v-deep .ant-radio-button-wrapper {
+      height: 32px;
+      margin-left: 0;
+      border: 0 !important;
+      border-left: 0 !important;
+      border-radius: 6px !important;
+      background: transparent;
+      color: #64748b;
+      line-height: 30px;
+      box-shadow: none !important;
+      font-size: var(--market-font-control);
+      font-weight: 500;
+      transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+
+      &::before {
+        display: none !important;
+      }
+
+      &:hover {
+        color: var(--primary-color, #1890ff);
+      }
+
+      &.ant-radio-button-wrapper-checked {
+        z-index: 2;
+        border-left-color: transparent !important;
+        background: #fff;
+        color: var(--primary-color, #1890ff);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.09) !important;
+      }
+    }
+  }
+
+  .market-new-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    margin-left: 4px;
+    padding: 0 5px;
+    color: #087f78;
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 4px;
+    background: rgba(19, 194, 194, 0.12);
+  }
+
+  .market-catalog-workspace {
+    display: grid;
+    grid-template-columns: 196px minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+  }
+
+  .market-filter-rail {
+    position: sticky;
+    top: 82px;
+    overflow: hidden;
+    border: 1px solid rgba(15, 23, 42, 0.09);
+    border-radius: 8px;
+    background: #fff;
+
+    &__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 44px;
+      padding: 0 12px;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+
+      strong {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: #1f2937;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      ::v-deep .ant-btn {
+        height: auto;
+        padding: 0;
+        font-size: 12px;
+      }
+    }
+  }
+
+  .market-filter-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: rgba(19, 194, 194, 0.12);
+    color: #087f78;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .market-empty {
+    min-height: 360px;
+    margin: 0;
+    padding: 64px 20px;
+    border: 1px dashed #dbe4ef;
+    border-radius: 12px;
+    background: #fbfcfe;
+
+    ::v-deep .ant-empty-image {
+      height: 88px;
+      margin-bottom: 14px;
+      opacity: 0.9;
+    }
+
+    ::v-deep .ant-empty-description {
+      margin-bottom: 18px;
+      color: #526174;
+      font-size: 13px;
+      font-weight: 550;
+    }
+
+    .market-empty__action {
+      min-width: 142px;
+      height: 36px;
+      border-radius: 8px;
+      color: #fff !important;
+      font-weight: 600;
+      box-shadow: 0 6px 16px color-mix(in srgb, var(--primary-color, #1890ff) 20%, transparent);
+
+      .anticon {
+        margin-right: 5px;
+      }
+    }
+  }
+
+  .market-filter-section {
+    padding: 12px;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.065);
+
+    &:last-child {
+      border-bottom: 0;
+    }
+
+    h4 {
+      margin: 0 0 8px;
+      color: #334155;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    > .ant-select {
+      width: 100%;
+      font-size: 12px;
+    }
+
+    ::v-deep .ant-select-selection--single {
+      height: 32px;
+      border-radius: 6px;
+    }
+
+    ::v-deep .ant-select-selection__rendered {
+      line-height: 30px;
+    }
+
+    ::v-deep .ant-radio-wrapper {
+      margin: 0;
+      color: #5a6678;
+      font-size: 12px;
+      line-height: 26px;
+    }
+
+    ::v-deep .ant-btn {
+      margin-top: 8px;
+      height: 32px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+  }
+
+  .market-filter-options {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .market-price-range {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 4px;
+    margin-top: 8px;
+
+    ::v-deep .ant-input-number {
+      width: 100%;
+      height: 32px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+
+    ::v-deep .ant-input-number-input {
+      height: 30px;
+      padding: 0 8px;
+    }
+
+    > span {
+      color: #94a3b8;
+    }
+  }
+
+  .market-results {
+    min-width: 0;
+    scroll-margin-top: 96px;
+
+    ::v-deep .indicator-card {
+      border-radius: 8px;
+    }
+  }
+
+  .market-strategy-risk,
+  .market-result-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 36px;
+    margin-bottom: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    border-radius: 6px;
+  }
+
+  .market-strategy-risk {
+    justify-content: flex-start;
+    color: #8a5b00;
+    border: 1px solid rgba(250, 173, 20, 0.2);
+    background: rgba(250, 173, 20, 0.08);
+  }
+
+  .market-result-summary {
+    color: #7b8798;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    background: rgba(255, 255, 255, 0.72);
+
+    span:first-child {
+      color: #475569;
+      font-weight: 600;
+    }
+  }
+
+  .market-load-more {
+    display: flex;
+    justify-content: center;
+    padding: 14px 0 2px;
+
+    ::v-deep .ant-btn {
+      min-width: 160px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+  }
 
   .market-header {
     margin-bottom: 18px;
@@ -1355,6 +1799,7 @@ export default {
       ::v-deep .ant-input-affix-wrapper,
       ::v-deep .ant-input-number {
         border-radius: 6px;
+        font-size: var(--market-font-control);
       }
 
       ::v-deep .ant-btn,
@@ -1389,18 +1834,41 @@ export default {
       }
 
       .market-search {
+        ::v-deep .ant-input-group {
+          display: flex;
+          align-items: stretch;
+          overflow: hidden;
+          width: 100%;
+          border-radius: 6px;
+        }
+
         ::v-deep .ant-input-affix-wrapper,
         ::v-deep .ant-input-group > .ant-input:first-child {
+          flex: 1 1 auto;
+          min-width: 0;
+          height: 32px;
           border-radius: 6px 0 0 6px;
         }
 
         ::v-deep .ant-input-affix-wrapper .ant-input {
-          min-height: 30px;
-          border-radius: 0;
+          height: 32px;
+          border-right: 0;
+          border-radius: 6px 0 0 6px;
         }
 
-        ::v-deep .ant-input-group-addon .ant-btn {
+        ::v-deep .ant-input-group-addon {
+          display: flex;
+          flex: 0 0 auto;
+          width: auto;
+          padding: 0;
+          border: 0;
+          background: transparent;
+        }
+
+        ::v-deep .ant-input-search-button {
+          height: 32px;
           min-width: 68px;
+          margin: 0;
           border-radius: 0 6px 6px 0;
           box-shadow: none;
         }
@@ -1469,34 +1937,11 @@ export default {
   .indicator-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px;
+    gap: 12px;
   }
 
-  .market-section-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 38px;
-    margin-bottom: 12px;
-    color: rgba(0, 0, 0, 0.55);
+  .market-results {
     scroll-margin-top: 96px;
-
-    &__title {
-      display: flex;
-      align-items: baseline;
-      gap: 10px;
-
-      h3 {
-        margin: 0;
-        color: rgba(0, 0, 0, 0.88);
-        font-size: 20px;
-        font-weight: 700;
-      }
-
-      span {
-        font-size: 12px;
-      }
-    }
   }
 
   .empty-state {
@@ -1520,10 +1965,10 @@ export default {
     align-items: flex-start;
     gap: 8px;
     margin-top: 14px;
-    padding: 12px 16px;
+    padding: 10px 12px;
     color: rgba(0, 0, 0, 0.58);
     font-size: 12px;
-    line-height: 1.65;
+    line-height: 1.5;
     background: rgba(250, 173, 20, 0.08);
     border: 1px solid rgba(250, 173, 20, 0.18);
     border-radius: 8px;
@@ -1540,12 +1985,57 @@ export default {
   }
 
   .admin-tabs {
+    display: inline-block;
     margin-bottom: 14px;
-    padding: 0 2px;
-    background: transparent;
+    padding: 4px;
+    border: 1px solid #e2e8f0;
+    border-radius: 11px;
+    background: #fff;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
 
     ::v-deep .ant-tabs-bar {
       margin-bottom: 0;
+      border-bottom: 0;
+    }
+
+    ::v-deep .ant-tabs-nav-container {
+      margin-bottom: 0;
+    }
+
+    ::v-deep .ant-tabs-ink-bar {
+      display: none !important;
+    }
+
+    ::v-deep .ant-tabs-nav .ant-tabs-tab {
+      margin: 0 3px 0 0;
+      padding: 7px 15px;
+      border-radius: 7px;
+      color: #64748b;
+      font-size: var(--market-font-body);
+      font-weight: 600;
+      line-height: 22px;
+      transition: color 0.18s ease, background 0.18s ease;
+
+      &:last-child {
+        margin-right: 0;
+      }
+
+      &:hover {
+        color: var(--primary-color, #1890ff);
+        background: var(--primary-color-soft, color-mix(in srgb, var(--primary-color, #1890ff) 7%, transparent));
+      }
+
+      &.ant-tabs-tab-active {
+        color: var(--primary-color, #1890ff);
+        background: color-mix(in srgb, var(--primary-color, #1890ff) 12%, #fff);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-color, #1890ff) 20%, transparent);
+      }
+    }
+
+    ::v-deep .ant-tabs-nav .ant-badge {
+      color: inherit;
+      font: inherit;
+      line-height: inherit;
     }
   }
 
@@ -1763,12 +2253,22 @@ export default {
   background: #141414;
 
   .admin-tabs {
-    background: transparent;
+    border-color: #303030;
+    background: #1f1f1f;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
 
     ::v-deep .ant-tabs-nav .ant-tabs-tab {
       color: rgba(255, 255, 255, 0.65);
+
+      &:hover {
+        color: color-mix(in srgb, var(--primary-color, #1890ff) 78%, #fff);
+        background: color-mix(in srgb, var(--primary-color, #1890ff) 10%, #1f1f1f);
+      }
+
       &.ant-tabs-tab-active {
-        color: var(--primary-color, #1890ff);
+        color: color-mix(in srgb, var(--primary-color, #1890ff) 78%, #fff);
+        background: color-mix(in srgb, var(--primary-color, #1890ff) 16%, #1f1f1f);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-color, #1890ff) 28%, transparent);
       }
     }
   }
@@ -1857,15 +2357,70 @@ export default {
     }
   }
 
+  .market-catalog-toolbar,
+  .market-filter-rail {
+    border-color: #303030;
+    background: #1f1f1f;
+  }
+
+  .market-catalog-toolbar__top,
+  .market-filter-rail__head,
+  .market-filter-section {
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .market-filter-rail__head strong,
+  .market-filter-section h4 {
+    color: rgba(255, 255, 255, 0.78);
+  }
+
+  .market-filter-section ::v-deep .ant-radio-wrapper {
+    color: rgba(255, 255, 255, 0.62);
+  }
+
+  .market-filter-section ::v-deep .ant-btn {
+    border-color: #434343;
+    background: #262626;
+    color: rgba(255, 255, 255, 0.78);
+
+    &:hover,
+    &:focus {
+      border-color: var(--primary-color, #1890ff);
+      color: var(--primary-color, #1890ff);
+    }
+  }
+
+  .market-result-summary {
+    color: rgba(255, 255, 255, 0.45);
+    border-color: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.035);
+
+    span:first-child {
+      color: rgba(255, 255, 255, 0.68);
+    }
+  }
+
+  .market-strategy-risk {
+    color: #ffc53d;
+    border-color: rgba(250, 173, 20, 0.24);
+    background: rgba(250, 173, 20, 0.09);
+  }
+
   .empty-state {
     background: #1f1f1f;
   }
 
-  .market-section-heading {
-    color: rgba(255, 255, 255, 0.55);
+  .market-empty {
+    border-color: #333;
+    background: #191919;
 
-    &__title h3 {
-      color: rgba(255, 255, 255, 0.9);
+    ::v-deep .ant-empty-description {
+      color: rgba(255, 255, 255, 0.58);
+    }
+
+    .market-empty__action {
+      color: #fff !important;
+      box-shadow: 0 6px 18px color-mix(in srgb, var(--primary-color, #1890ff) 26%, transparent);
     }
   }
 
@@ -1962,6 +2517,26 @@ export default {
     }
   }
 
+  .market-asset-tabs,
+  .market-discovery-tabs,
+  .market-view-toggle {
+    border-color: #434343;
+    background: #262626;
+
+    ::v-deep .ant-radio-button-wrapper {
+      border-left-color: transparent !important;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.62);
+
+      &.ant-radio-button-wrapper-checked {
+        border-left-color: transparent !important;
+        background: #363a40;
+        color: #69b1ff;
+        box-shadow: 0 1px 5px rgba(0, 0, 0, 0.34) !important;
+      }
+    }
+  }
+
   ::v-deep .ant-select {
     .ant-select-selection {
       background: #262626;
@@ -2053,6 +2628,17 @@ export default {
 
 @media (max-width: 1200px) {
   .indicator-community-container {
+    .market-catalog-workspace {
+      grid-template-columns: 174px minmax(0, 1fr);
+    }
+
+    .market-catalog-toolbar__discovery {
+      .market-search {
+        order: 3;
+        max-width: none;
+      }
+    }
+
     .indicator-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -2067,7 +2653,62 @@ export default {
 
 @media (max-width: 768px) {
   .indicator-community-container {
-    padding: 12px;
+    padding: var(--qd-page-gutter, 12px);
+
+    .market-catalog-toolbar {
+      &__top,
+      &__discovery {
+        align-items: stretch;
+        flex-direction: column;
+      }
+
+      .market-search,
+      .market-sort-select,
+      .market-view-toggle,
+      .market-asset-tabs,
+      .market-purchases-btn {
+        width: 100%;
+        max-width: none;
+        margin-left: 0;
+      }
+
+      .market-sort-select {
+        display: block;
+      }
+
+      ::v-deep .ant-radio-group {
+        display: flex;
+        overflow-x: auto;
+      }
+
+      ::v-deep .ant-radio-button-wrapper {
+        flex: 1 0 auto;
+        text-align: center;
+      }
+    }
+
+    .market-catalog-workspace {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .market-filter-rail {
+      position: static;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+
+      &__head {
+        grid-column: 1 / -1;
+      }
+    }
+
+    .market-filter-section {
+      border-right: 1px solid rgba(15, 23, 42, 0.065);
+    }
+
+    .market-result-summary {
+      align-items: flex-start;
+      flex-direction: column;
+    }
 
     .market-header {
       padding: 16px;
@@ -2176,10 +2817,6 @@ export default {
       gap: 12px;
     }
 
-    .market-section-heading {
-      align-items: flex-start;
-      gap: 10px;
-    }
   }
 }
 
@@ -2193,10 +2830,6 @@ export default {
         flex: 1;
         text-align: center;
       }
-    }
-
-    .market-section-heading {
-      flex-direction: column;
     }
   }
 }

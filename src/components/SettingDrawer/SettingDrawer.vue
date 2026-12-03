@@ -2,7 +2,8 @@
   <div class="setting-drawer" :class="{ 'setting-drawer--dark': isDarkDrawer }">
     <a-drawer
       v-if="visible"
-      width="300"
+      :width="drawerWidth"
+      :title="$t('app.setting.tooltip')"
       placement="right"
       @close="onClose"
       :closable="true"
@@ -12,39 +13,67 @@
     >
       <div class="setting-drawer-index-content">
 
-        <div :style="{ marginBottom: '24px' }">
-          <h3 class="setting-drawer-index-title">{{ $t('app.setting.pagestyle') }}</h3>
+        <section class="setting-section">
+          <div class="setting-section__heading">
+            <h3 class="setting-drawer-index-title">{{ $t('app.setting.pagestyle') }}</h3>
+          </div>
 
           <div class="setting-drawer-index-blockChecbox">
             <a-tooltip>
               <template slot="title">
                 {{ $t('app.setting.pagestyle.dark') }}
               </template>
-              <div class="setting-drawer-index-item" @click="handleMenuTheme('realdark')">
-                <img src="https://gw.alipayobjects.com/zos/rmsportal/LCkqqYNmvBEbokSDscrm.svg" alt="dark" />
+              <button
+                type="button"
+                class="setting-drawer-index-item"
+                :class="{ 'setting-drawer-index-item--active': isDarkNavTheme }"
+                :aria-label="$t('app.setting.pagestyle.dark')"
+                :aria-pressed="isDarkNavTheme"
+                @click="handleMenuTheme('realdark')"
+              >
+                <span class="appearance-preview appearance-preview--dark" aria-hidden="true">
+                  <span class="appearance-preview__sidebar"></span>
+                  <span class="appearance-preview__toolbar"></span>
+                  <span class="appearance-preview__chart"></span>
+                </span>
+                <span>{{ $t('app.setting.pagestyle.dark') }}</span>
                 <div class="setting-drawer-index-selectIcon" v-if="isDarkNavTheme">
                   <a-icon type="check"/>
                 </div>
-              </div>
+              </button>
             </a-tooltip>
 
             <a-tooltip>
               <template slot="title">
                 {{ $t('app.setting.pagestyle.light') }}
               </template>
-              <div class="setting-drawer-index-item" @click="handleMenuTheme('light')">
-                <img src="https://gw.alipayobjects.com/zos/rmsportal/jpRkZQMyYRryryPNtyIC.svg" alt="light" />
+              <button
+                type="button"
+                class="setting-drawer-index-item"
+                :class="{ 'setting-drawer-index-item--active': currentNavTheme === 'light' }"
+                :aria-label="$t('app.setting.pagestyle.light')"
+                :aria-pressed="currentNavTheme === 'light'"
+                @click="handleMenuTheme('light')"
+              >
+                <span class="appearance-preview appearance-preview--light" aria-hidden="true">
+                  <span class="appearance-preview__sidebar"></span>
+                  <span class="appearance-preview__toolbar"></span>
+                  <span class="appearance-preview__chart"></span>
+                </span>
+                <span>{{ $t('app.setting.pagestyle.light') }}</span>
                 <div class="setting-drawer-index-selectIcon" v-if="currentNavTheme === 'light'">
                   <a-icon type="check"/>
                 </div>
-              </div>
+              </button>
             </a-tooltip>
           </div>
-        </div>
+        </section>
 
         <!-- Theme color selector controls app-level accent styles. -->
-        <div :style="{ marginBottom: '24px' }">
-          <h3 class="setting-drawer-index-title">{{ $t('app.setting.themecolor') }}</h3>
+        <section class="setting-section">
+          <div class="setting-section__heading">
+            <h3 class="setting-drawer-index-title">{{ $t('app.setting.themecolor') }}</h3>
+          </div>
 
           <div class="setting-drawer-theme-color-list">
             <a-tooltip class="setting-drawer-theme-color-colorBlock" v-for="(item, index) in colorList" :key="index">
@@ -54,7 +83,10 @@
               <button
                 type="button"
                 class="setting-drawer-theme-color-swatch"
-                :style="{ backgroundColor: item.color }"
+                :class="{ 'setting-drawer-theme-color-swatch--active': item.color === currentPrimaryColor }"
+                :style="{ '--swatch-color': item.color }"
+                :aria-label="item.key"
+                :aria-pressed="item.color === currentPrimaryColor"
                 @click="changeColor(item.color)"
               >
                 <a-icon type="check" v-if="item.color === currentPrimaryColor"></a-icon>
@@ -62,8 +94,7 @@
             </a-tooltip>
 
           </div>
-        </div>
-        <a-divider />
+        </section>
 
         <!-- Navigation Mode and Content Width are hidden -->
         <div :style="{ marginBottom: '24px', display: 'none' }">
@@ -134,28 +165,27 @@
             </a-list>
           </div>
         </div>
-        <a-divider />
-
-        <div :style="{ marginBottom: '24px' }">
-          <h3 class="setting-drawer-index-title">{{ $t('app.setting.othersettings') }}</h3>
+        <section class="setting-section setting-section--compact">
+          <div class="setting-section__heading">
+            <h3 class="setting-drawer-index-title">{{ $t('app.setting.othersettings') }}</h3>
+          </div>
           <div>
             <a-list :split="false">
               <a-list-item>
-                <a-switch slot="actions" size="small" :defaultChecked="currentColorWeak" @change="onColorWeak" />
+                <a-switch slot="actions" size="small" :aria-label="$t('app.setting.weakmode')" :checked="currentColorWeak" @change="onColorWeak" />
                 <a-list-item-meta>
                   <div slot="title">{{ $t('app.setting.weakmode') }}</div>
                 </a-list-item-meta>
               </a-list-item>
               <a-list-item>
-                <a-switch slot="actions" size="small" :defaultChecked="currentMultiTab" @change="onMultiTab" />
+                <a-switch slot="actions" size="small" :aria-label="$t('app.setting.multitab')" :checked="currentMultiTab" @change="onMultiTab" />
                 <a-list-item-meta>
                   <div slot="title">{{ $t('app.setting.multitab') }}</div>
                 </a-list-item-meta>
               </a-list-item>
             </a-list>
           </div>
-        </div>
-        <a-divider />
+        </section>
         <slot />
       </div>
     </a-drawer>
@@ -165,7 +195,7 @@
 <script>
 import SettingItem from './SettingItem'
 import config from '@/config/defaultSettings'
-import { updateTheme, updateColorWeak, getColorList } from './settingConfig'
+import { updateColorWeak, getColorList } from './settingConfig'
 import { baseMixin } from '@/store/app-mixin'
 
 export default {
@@ -218,6 +248,9 @@ export default {
     isDarkDrawer () {
       return this.isDarkNavTheme
     },
+    drawerWidth () {
+      return this.isMobile ? '100%' : 380
+    },
     isDarkNavTheme () {
       return this.currentNavTheme === 'dark' || this.currentNavTheme === 'realdark'
     }
@@ -226,10 +259,6 @@ export default {
 
   },
   mounted () {
-    // Apply the saved theme color without showing the loading message.
-    document.documentElement.style.setProperty('--primary-color', this.currentPrimaryColor)
-    updateTheme(this.currentPrimaryColor, true)
-    updateTheme(this.currentPrimaryColor, true)
     if (this.currentColorWeak !== config.colorWeak) {
       updateColorWeak(this.currentColorWeak)
     }
@@ -312,8 +341,6 @@ export default {
     changeColor (color) {
       if (this.currentPrimaryColor !== color) {
         this.$emit('change', { type: 'primaryColor', value: color })
-        document.documentElement.style.setProperty('--primary-color', color)
-        updateTheme(color)
       }
     },
     handleFixedHeader (fixed) {
@@ -333,287 +360,212 @@ export default {
 }
 </script>
 
-<style lang="less" scoped>
-  :deep(.ant-drawer-handle),
-  :deep(.setting-drawer-index-handle) {
+<style lang="less">
+.setting-drawer {
+  --setting-drawer-bg: #ffffff;
+  --setting-drawer-panel: #f5f5f5;
+  --setting-drawer-border: #e8e8e8;
+  --setting-drawer-text: #262626;
+  --setting-drawer-muted: #737373;
+
+  &.setting-drawer--dark {
+    --setting-drawer-bg: #080808;
+    --setting-drawer-panel: #111111;
+    --setting-drawer-border: #292929;
+    --setting-drawer-text: #e6e6e6;
+    --setting-drawer-muted: #a3a3a3;
+  }
+
+  .ant-drawer-content,
+  .ant-drawer-header,
+  .ant-drawer-body {
+    background: var(--setting-drawer-bg) !important;
+    color: var(--setting-drawer-text);
+  }
+
+  .ant-drawer-header {
+    padding: 20px 56px 20px 24px;
+    border-bottom: 1px solid var(--setting-drawer-border);
+    border-radius: 0;
+  }
+
+  .ant-drawer-title {
+    color: var(--setting-drawer-text) !important;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 24px;
+  }
+
+  .ant-drawer-close {
+    top: 12px;
+    right: 12px;
+    width: 40px;
+    height: 40px;
+    color: var(--setting-drawer-muted);
+    line-height: 40px;
+    border-radius: 4px;
+
+    &:hover { background: var(--setting-drawer-panel); }
+  }
+
+  .ant-drawer-body { padding: 0 24px 24px !important; }
+  .ant-drawer-handle,
+  .setting-drawer-index-handle { display: none !important; }
+
+  .setting-section {
+    padding: 24px 0;
+    border-bottom: 1px solid var(--setting-drawer-border);
+  }
+
+  .setting-drawer-index-title {
+    margin: 0 0 16px;
+    color: var(--setting-drawer-text) !important;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+
+  .setting-drawer-index-blockChecbox {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .setting-drawer-index-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px;
+    color: var(--setting-drawer-muted);
+    background: transparent;
+    border: 1px solid var(--setting-drawer-border);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: border-color 0.16s ease;
+
+    > span:not(.appearance-preview) {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 20px;
+      white-space: nowrap;
+      text-align: left;
+    }
+
+    &:hover,
+    &--active { border-color: var(--primary-color); }
+    &--active { color: var(--setting-drawer-text); }
+  }
+
+  .appearance-preview {
+    position: relative;
+    display: block;
+    height: 68px;
+    overflow: hidden;
+    background: #f4f4f4;
+    border: 1px solid #e0e0e0;
+    border-radius: 3px;
+
+    &__sidebar {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 22%;
+      background: #e7e7e7;
+      border-right: 1px solid #d9d9d9;
+    }
+    &__toolbar {
+      position: absolute;
+      inset: 0 0 auto 22%;
+      height: 12px;
+      background: #fff;
+      border-bottom: 1px solid #e0e0e0;
+    }
+    &__chart {
+      position: absolute;
+      inset: 24px 10px 10px 32%;
+      background: var(--primary-color);
+      opacity: 0.7;
+      clip-path: polygon(0 78%, 19% 56%, 36% 65%, 57% 28%, 75% 39%, 100% 0, 100% 8%, 75% 47%, 57% 36%, 36% 73%, 19% 64%, 0 86%);
+    }
+    &--dark {
+      background: #171717;
+      border-color: #353535;
+      .appearance-preview__sidebar { background: #222; border-color: #353535; }
+      .appearance-preview__toolbar { background: #292929; border-color: #353535; }
+    }
+  }
+
+  .setting-drawer-index-selectIcon {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    color: var(--primary-color);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .setting-drawer-theme-color-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .setting-drawer-theme-color-swatch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    color: #fff;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    cursor: pointer;
+
+    &::before {
+      position: absolute;
+      inset: 3px;
+      background: var(--swatch-color);
+      border-radius: 50%;
+      content: '';
+    }
+    .anticon { position: relative; font-size: 12px; }
+    &:hover { border-color: var(--setting-drawer-muted); }
+    &--active { border-color: var(--swatch-color); }
+  }
+
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 3px;
+  }
+
+  .setting-section--compact {
+    .setting-drawer-index-title { margin-bottom: 8px; }
+    .ant-list-item { min-height: 44px; padding: 10px 0; }
+    .ant-list-item-meta-title {
+      margin: 0;
+      color: var(--setting-drawer-text) !important;
+      font-size: 14px;
+      font-weight: 400;
+      line-height: 24px;
+    }
+    .ant-switch:not(.ant-switch-checked) {
+      background: var(--setting-drawer-muted) !important;
+    }
+    .ant-list-item-action { margin-left: 16px; }
+    .ant-list-item-action > li { padding: 0; }
+  }
+}
+@media (max-width: 767px) {
+  .setting-drawer .ant-drawer-content-wrapper { max-width: 100vw !important; }
+  .setting-drawer .setting-drawer-theme-color-list { gap: 4px; }
+  .basic-layout-wrapper:has(.setting-drawer .ant-drawer-open) > .mobile-menu-close {
     display: none !important;
   }
-
-  :deep(.ant-drawer-content),
-  :deep(.ant-drawer-wrapper-body),
-  :deep(.ant-drawer-body) {
-    background: #fff;
-    color: rgba(15, 23, 42, 0.86);
-  }
-
-  :deep(.ant-drawer-close) {
-    color: rgba(15, 23, 42, 0.58);
-  }
-
-  :deep(.ant-divider) {
-    background: rgba(15, 23, 42, 0.08);
-  }
-
-  .setting-drawer-index-content {
-    .setting-drawer-index-title {
-      color: rgba(15, 23, 42, 0.9);
-      font-weight: 700;
-    }
-
-    .setting-drawer-index-blockChecbox {
-      display: flex;
-
-      .setting-drawer-index-item {
-        margin-right: 16px;
-        position: relative;
-        border-radius: 4px;
-        cursor: pointer;
-
-        img {
-          width: 48px;
-        }
-
-        .setting-drawer-index-selectIcon {
-          position: absolute;
-          top: 0;
-          right: 0;
-          width: 100%;
-          padding-top: 15px;
-          padding-left: 24px;
-          height: 100%;
-          color: var(--primary-color, #1890ff);
-          font-size: 14px;
-          font-weight: 700;
-        }
-      }
-    }
-    .setting-drawer-theme-color-list {
-      display: grid;
-      grid-template-columns: repeat(8, 24px);
-      gap: 10px;
-      min-height: 28px;
-      align-items: center;
-    }
-
-    .setting-drawer-theme-color-colorBlock {
-      display: inline-flex;
-    }
-
-    .setting-drawer-theme-color-swatch {
-      width: 24px;
-      height: 24px;
-      border-radius: 6px;
-      border: 1px solid rgba(0, 0, 0, 0.08);
-      cursor: pointer;
-      padding: 0;
-      text-align: center;
-      color: #fff;
-      font-weight: 700;
-      line-height: 22px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
-      transition: transform 0.16s ease, box-shadow 0.16s ease;
-
-      &:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.16);
-      }
-
-      i {
-        font-size: 14px;
-      }
-    }
-  }
-
-  body.dark &,
-  body.realdark &,
-  .basic-layout-wrapper.dark &,
-  .basic-layout-wrapper.realdark & {
-    :deep(.ant-drawer-content),
-    :deep(.ant-drawer-wrapper-body),
-    :deep(.ant-drawer-body) {
-      background: #171717 !important;
-      color: rgba(226, 232, 240, 0.86) !important;
-    }
-
-    :deep(.ant-drawer-close) {
-      color: rgba(226, 232, 240, 0.66) !important;
-
-      &:hover {
-        color: var(--primary-color, #1890ff) !important;
-      }
-    }
-
-    :deep(.ant-divider) {
-      background: rgba(255, 255, 255, 0.1) !important;
-    }
-
-    :deep(.ant-list-item-meta-title),
-    :deep(.ant-list-item-meta-title > div) {
-      color: rgba(226, 232, 240, 0.86) !important;
-    }
-
-    :deep(.ant-list-item) {
-      color: rgba(226, 232, 240, 0.78) !important;
-    }
-
-    :deep(.ant-select-selection) {
-      background: #222 !important;
-      border-color: rgba(255, 255, 255, 0.14) !important;
-      color: rgba(226, 232, 240, 0.86) !important;
-    }
-
-    :deep(.ant-select-arrow),
-    :deep(.ant-select-selection-selected-value) {
-      color: rgba(226, 232, 240, 0.78) !important;
-    }
-
-    .setting-drawer-index-content {
-      .setting-drawer-index-title {
-        color: rgba(248, 250, 252, 0.92);
-      }
-
-      .setting-drawer-index-item {
-        background: rgba(255, 255, 255, 0.04);
-        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-
-        img {
-          opacity: 0.9;
-        }
-      }
-
-      .setting-drawer-theme-color-swatch {
-        border-color: rgba(255, 255, 255, 0.14);
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
-      }
-    }
-  }
-
-</style>
-
-<style lang="less">
-body.dark .setting-drawer,
-body.realdark .setting-drawer,
-.setting-drawer.setting-drawer--dark {
-  --setting-drawer-bg: #11161c;
-  --setting-drawer-panel: #171c22;
-  --setting-drawer-panel-soft: #202833;
-  --setting-drawer-border: #2b3542;
-  --setting-drawer-text: #e6edf5;
-  --setting-drawer-muted: #a4b2c2;
-  --setting-drawer-subtle: #738295;
-}
-
-body.dark .setting-drawer .ant-drawer-content,
-body.dark .setting-drawer .ant-drawer-wrapper-body,
-body.dark .setting-drawer .ant-drawer-body,
-body.realdark .setting-drawer .ant-drawer-content,
-body.realdark .setting-drawer .ant-drawer-wrapper-body,
-body.realdark .setting-drawer .ant-drawer-body,
-.setting-drawer.setting-drawer--dark .ant-drawer-content,
-.setting-drawer.setting-drawer--dark .ant-drawer-wrapper-body,
-.setting-drawer.setting-drawer--dark .ant-drawer-body {
-  background: var(--setting-drawer-bg) !important;
-  color: var(--setting-drawer-text) !important;
-}
-
-body.dark .setting-drawer .ant-drawer-body,
-body.realdark .setting-drawer .ant-drawer-body,
-.setting-drawer.setting-drawer--dark .ant-drawer-body {
-  border-left: 1px solid var(--setting-drawer-border);
-}
-
-body.dark .setting-drawer .ant-drawer-close,
-body.realdark .setting-drawer .ant-drawer-close,
-.setting-drawer.setting-drawer--dark .ant-drawer-close {
-  color: var(--setting-drawer-muted) !important;
-}
-
-body.dark .setting-drawer .ant-drawer-close:hover,
-body.realdark .setting-drawer .ant-drawer-close:hover,
-.setting-drawer.setting-drawer--dark .ant-drawer-close:hover {
-  color: var(--primary-color, #1890ff) !important;
-}
-
-body.dark .setting-drawer .setting-drawer-index-title,
-body.realdark .setting-drawer .setting-drawer-index-title,
-.setting-drawer.setting-drawer--dark .setting-drawer-index-title {
-  color: var(--setting-drawer-text) !important;
-}
-
-body.dark .setting-drawer .ant-divider,
-body.realdark .setting-drawer .ant-divider,
-.setting-drawer.setting-drawer--dark .ant-divider {
-  background: var(--setting-drawer-border) !important;
-}
-
-body.dark .setting-drawer .ant-list-item,
-body.dark .setting-drawer .ant-list-item-meta-title,
-body.dark .setting-drawer .ant-list-item-meta-title > div,
-body.realdark .setting-drawer .ant-list-item,
-body.realdark .setting-drawer .ant-list-item-meta-title,
-body.realdark .setting-drawer .ant-list-item-meta-title > div,
-.setting-drawer.setting-drawer--dark .ant-list-item,
-.setting-drawer.setting-drawer--dark .ant-list-item-meta-title,
-.setting-drawer.setting-drawer--dark .ant-list-item-meta-title > div {
-  color: var(--setting-drawer-muted) !important;
-}
-
-body.dark .setting-drawer .setting-drawer-index-item,
-body.realdark .setting-drawer .setting-drawer-index-item,
-.setting-drawer.setting-drawer--dark .setting-drawer-index-item {
-  background: var(--setting-drawer-panel-soft);
-  box-shadow: inset 0 0 0 1px var(--setting-drawer-border);
-}
-
-body.dark .setting-drawer .setting-drawer-index-selectIcon,
-body.realdark .setting-drawer .setting-drawer-index-selectIcon,
-.setting-drawer.setting-drawer--dark .setting-drawer-index-selectIcon {
-  color: var(--primary-color, #1890ff) !important;
-}
-
-body.dark .setting-drawer .setting-drawer-theme-color-swatch,
-body.realdark .setting-drawer .setting-drawer-theme-color-swatch,
-.setting-drawer.setting-drawer--dark .setting-drawer-theme-color-swatch {
-  border-color: rgba(255, 255, 255, 0.16) !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-}
-
-body.dark .setting-drawer .setting-drawer-support,
-body.realdark .setting-drawer .setting-drawer-support,
-.setting-drawer.setting-drawer--dark .setting-drawer-support {
-  border-top-color: var(--setting-drawer-border) !important;
-  color: var(--setting-drawer-muted) !important;
-}
-
-body.dark .setting-drawer .setting-drawer-support .support-title,
-body.realdark .setting-drawer .setting-drawer-support .support-title,
-.setting-drawer.setting-drawer--dark .setting-drawer-support .support-title {
-  color: var(--setting-drawer-text) !important;
-}
-
-body.dark .setting-drawer .setting-drawer-support a,
-body.realdark .setting-drawer .setting-drawer-support a,
-.setting-drawer.setting-drawer--dark .setting-drawer-support a {
-  color: var(--primary-color, #1890ff) !important;
-}
-
-body.dark .setting-drawer .setting-drawer-support .separator,
-body.dark .setting-drawer .setting-drawer-support .support-copy,
-body.dark .setting-drawer .setting-drawer-support .support-version,
-body.realdark .setting-drawer .setting-drawer-support .separator,
-body.realdark .setting-drawer .setting-drawer-support .support-copy,
-body.realdark .setting-drawer .setting-drawer-support .support-version,
-.setting-drawer.setting-drawer--dark .setting-drawer-support .separator,
-.setting-drawer.setting-drawer--dark .setting-drawer-support .support-copy,
-.setting-drawer.setting-drawer--dark .setting-drawer-support .support-version {
-  color: var(--setting-drawer-subtle) !important;
-}
-
-body.dark .setting-drawer .setting-drawer-support .support-social,
-body.realdark .setting-drawer .setting-drawer-support .support-social,
-.setting-drawer.setting-drawer--dark .setting-drawer-support .support-social {
-  background: var(--setting-drawer-panel);
-  border-color: var(--setting-drawer-border);
-  color: var(--setting-drawer-muted);
 }
 </style>

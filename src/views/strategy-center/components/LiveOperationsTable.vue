@@ -6,14 +6,56 @@
     <a-alert v-if="loadError" type="warning" show-icon :message="$t('globalMarket.refreshError')" />
 
     <div v-if="!loading && strategies.length === 0" class="workspace-empty">
-      <a-icon type="fund" />
-      <h2>{{ $t('strategyCenter.console.emptyTitle') }}</h2>
-      <p>{{ $t('strategyCenter.console.emptyDescription') }}</p>
-      <a-button type="primary" @click="$emit('open-workspace')">{{ $t('strategyCenter.stats.createLive') }}</a-button>
+      <div class="workspace-empty__content">
+        <span class="workspace-empty__icon" aria-hidden="true"><a-icon type="fund" /></span>
+        <h2>{{ $t('strategyCenter.console.emptyTitle') }}</h2>
+        <p>{{ $t('strategyCenter.console.emptyDescription') }}</p>
+        <div class="workspace-empty__choices" :class="{ 'workspace-empty__choices--single': !marketplaceEnabled }">
+          <button class="run-start-card run-start-card--primary" type="button" @click="$emit('open-workspace')">
+            <span class="run-start-card__icon"><a-icon type="play-circle" /></span>
+            <span class="run-start-card__copy">
+              <strong>{{ $t('strategyOnboarding.useExisting') }}</strong>
+              <small>{{ $t('strategyOnboarding.useExistingDescription') }}</small>
+            </span>
+            <a-icon type="arrow-right" class="run-start-card__arrow" />
+          </button>
+          <router-link v-if="marketplaceEnabled" class="run-start-card" :to="{ path: '/indicator-community', query: { asset_type: 'script_template' } }">
+            <span class="run-start-card__icon"><a-icon type="shop" /></span>
+            <span class="run-start-card__copy">
+              <strong>{{ $t('strategyOnboarding.marketTitle') }}</strong>
+              <small>{{ $t('strategyOnboarding.marketDescription') }}</small>
+            </span>
+            <a-icon type="arrow-right" class="run-start-card__arrow" />
+          </router-link>
+        </div>
+        <ol class="workspace-empty__steps">
+          <li><span class="workspace-empty__number" aria-hidden="true">1</span>{{ $t('trading-assistant.form.scriptSource') }}</li>
+          <li><span class="workspace-empty__number" aria-hidden="true">2</span>{{ $t('trading-assistant.form.executionMode') }}</li>
+          <li><span class="workspace-empty__number" aria-hidden="true">3</span>{{ $t('strategyCenter.console.runtimeStatus') }}</li>
+        </ol>
+      </div>
     </div>
 
     <template v-else>
       <aside class="strategy-master">
+        <div class="master-command-bar">
+          <span class="master-health" :class="{ 'is-warning': loadError }">
+            <i></i>
+            <span>{{ loadError ? $t('strategyCenter.console.systemDegraded') : $t('strategyCenter.console.systemHealthy') }}</span>
+            <small v-if="refreshedAt">· {{ formatTime(refreshedAt) }}</small>
+          </span>
+          <div class="master-actions">
+            <a-button type="primary" size="small" icon="plus" @click="$emit('open-workspace')">{{ $t('strategyCenter.stats.createLive') }}</a-button>
+            <a-button
+              size="small"
+              icon="reload"
+              :aria-label="$t('common.refresh')"
+              :title="$t('common.refresh')"
+              :loading="loading"
+              @click="$emit('refresh')"
+            />
+          </div>
+        </div>
         <nav class="master-tabs" :aria-label="$t('strategyCenter.console.filterLabel')">
           <button
             v-for="tab in statusTabs"
@@ -22,7 +64,8 @@
             :class="{ active: statusTab === tab.key }"
             @click="statusTab = tab.key"
           >
-            <span>{{ tab.label }}</span><b>{{ tab.count }}</b>
+            <span class="master-tab__label">{{ tab.label }}</span>
+            <b class="master-tab__count">{{ tab.count }}</b>
           </button>
         </nav>
         <a-input-search
@@ -35,12 +78,12 @@
         <div class="master-columns">
           <span>{{ $t('strategyCenter.console.strategyAndSymbol') }}</span>
           <span>{{ $t('systemOverview.colStatus') }}</span>
-          <span>{{ $t('strategyCenter.console.todayPnl') }}</span>
+          <span>{{ $t('strategyCenter.console.strategyTotalPnl') }}</span>
         </div>
 
         <div class="strategy-list" :class="{ 'is-loading': loading }">
           <button
-            v-for="strategy in filteredStrategies"
+            v-for="strategy in paginatedStrategies"
             :key="strategy.id"
             type="button"
             class="strategy-row"
@@ -49,13 +92,16 @@
           >
             <span class="row-main">
               <strong>{{ strategy.strategy_name || '-' }}</strong>
-              <small>{{ symbol(strategy) || '-' }}<template v-if="timeframe(strategy)"> · {{ timeframe(strategy) }}</template><template v-if="liveExchangeName(strategy)"> · {{ liveExchangeName(strategy) }}</template></small>
+              <small>{{ strategyTargetLabel(strategy) || '-' }}<template v-if="timeframe(strategy)"> · {{ timeframe(strategy) }}</template><template v-if="liveExchangeName(strategy)"> · {{ liveExchangeName(strategy) }}</template></small>
             </span>
             <span class="row-status">
               <i :class="statusClass(strategy)"></i>{{ statusLabel(strategy) }}
               <em :class="executionMode(strategy)">{{ executionLabel(strategy) }}</em>
             </span>
-            <span class="row-pnl" :class="pnlClass(strategyPnl(strategy))">{{ formatPnl(strategyPnl(strategy)) }}</span>
+            <span class="row-pnl" :class="pnlClass(strategyTotalPnl(strategy))">
+              <strong>{{ formatPnl(strategyTotalPnl(strategy)) }}</strong>
+              <small>{{ formatPnlPercent(strategyTotalReturn(strategy)) }}</small>
+            </span>
           </button>
           <div v-if="!loading && filteredStrategies.length === 0" class="list-empty">
             <a-icon type="inbox" />
@@ -65,7 +111,17 @@
             </a-button>
           </div>
         </div>
-        <footer>{{ $t('strategyCenter.console.strategyCount', { count: filteredStrategies.length }) }}</footer>
+        <footer class="master-footer">
+          <span>{{ $t('strategyCenter.console.strategyCount', { count: filteredStrategies.length }) }}</span>
+          <a-pagination
+            v-if="filteredStrategies.length > pageSize"
+            simple
+            :current="currentPage"
+            :page-size="pageSize"
+            :total="filteredStrategies.length"
+            @change="handlePageChange"
+          />
+        </footer>
       </aside>
 
       <main v-if="selectedStrategy" class="strategy-detail">
@@ -73,7 +129,10 @@
           <div>
             <div class="detail-title-line">
               <h2>{{ selectedStrategy.strategy_name || '-' }}</h2>
-              <span class="detail-symbol">{{ symbol(selectedStrategy) }}</span>
+              <span class="detail-symbol">{{ strategyTargetLabel(selectedStrategy) }}</span>
+              <span v-if="isPortfolioStrategy" class="portfolio-pill">
+                <a-icon type="pie-chart" />{{ $t('strategyV2.portfolio') }}
+              </span>
               <span class="status-pill" :class="statusClass(selectedStrategy)">{{ statusLabel(selectedStrategy) }}</span>
               <span class="execution-pill" :class="executionMode(selectedStrategy)">{{ executionLabel(selectedStrategy) }}</span>
               <span v-if="liveExchangeName(selectedStrategy)" class="exchange-pill">
@@ -98,6 +157,7 @@
               :title="$t('strategyCenter.console.settleVirtualPositionsConfirm')"
               :ok-text="$t('strategyCenter.console.settleVirtualPositions')"
               :cancel-text="$t('common.cancel')"
+              :overlay-class-name="popconfirmClass"
               ok-type="danger"
               @confirm="$emit('stop', selectedStrategy, { closePositions: true })"
             >
@@ -110,6 +170,7 @@
                 :title="$t('strategyCenter.console.pauseConfirm')"
                 :ok-text="$t('strategyCenter.console.pauseOnly')"
                 :cancel-text="$t('common.cancel')"
+                :overlay-class-name="popconfirmClass"
                 @confirm="$emit('stop', selectedStrategy, { closePositions: false })"
               >
                 <a-button icon="pause" :loading="controlLoadingId === selectedStrategy.id">
@@ -130,6 +191,7 @@
                 :title="$t('strategyCenter.console.stopAndCloseConfirm')"
                 :ok-text="$t('strategyCenter.console.stopAndClose')"
                 :cancel-text="$t('common.cancel')"
+                :overlay-class-name="popconfirmClass"
                 ok-type="danger"
                 @confirm="$emit('stop', selectedStrategy, { closePositions: true })"
               >
@@ -143,6 +205,7 @@
               :title="$t('trading-assistant.messages.deleteConfirmWithName', { name: selectedStrategy.strategy_name || '-' })"
               :ok-text="$t('trading-assistant.deleteStrategy')"
               :cancel-text="$t('common.cancel')"
+              :overlay-class-name="popconfirmClass"
               ok-type="danger"
               :disabled="isRunning(selectedStrategy)"
               @confirm="$emit('delete', selectedStrategy)"
@@ -170,6 +233,14 @@
           <span>
             {{ pendingWorkLabel(selectedStrategy) }}
             <strong>{{ health(selectedStrategy).pending_orders || 0 }}</strong>
+          </span>
+          <span v-if="needsAttention(selectedStrategy)" class="runtime-attention-reason">
+            <a-icon type="info-circle" />
+            {{ attentionReasonLabel(selectedStrategy) }}
+          </span>
+          <span v-else-if="stoppedReasonLabel(selectedStrategy)" class="runtime-stop-reason">
+            <a-icon type="stop" />
+            {{ stoppedReasonLabel(selectedStrategy) }}
           </span>
         </div>
 
@@ -199,7 +270,12 @@
               <strong>{{ formatLiveMoney(performanceSummary.grossExposure) }}</strong>
               <small>{{ financialMetricSuffix }}</small>
             </div>
-            <div>
+            <div v-if="isPortfolioStrategy">
+              <span>{{ $t('strategyCenter.console.currentPositions') }}</span>
+              <strong>{{ positionSummary.count }}</strong>
+              <small>{{ $t('strategyV2.portfolio') }}</small>
+            </div>
+            <div v-else>
               <span>{{ $t('strategyCenter.console.leverage') }}</span>
               <strong>{{ leverageDisplay }}</strong>
               <small>{{ leverageMarketLabel }}</small>
@@ -264,7 +340,10 @@
                 :execution-mode="executionMode(selectedStrategy)"
                 :market-type="tradingConfig(selectedStrategy).market_type || 'swap'"
                 :leverage="tradingConfig(selectedStrategy).leverage || 1"
+                :portfolio="isPortfolioStrategy"
                 :is-dark="dark"
+                @summary-change="positionSummary = $event"
+                @ownership-reconciled="$emit('ownership-reconciled')"
               />
             </section>
             <section class="equity-panel panel-section overview-equity-panel">
@@ -285,6 +364,7 @@
               :strategy-id="Number(selectedStrategy.id)"
               :is-dark="dark"
               :bot-type="selectedStrategy.bot_type || ''"
+              :portfolio="isPortfolioStrategy"
             />
           </a-tab-pane>
           <a-tab-pane v-if="aiDecisionFilterEnabled" key="ai-decisions" :tab="$t('aiDecisionFilter.tab')">
@@ -340,6 +420,7 @@ import AiDecisionRecords from './AiDecisionRecords.vue'
 import { getExchangeDisplayName } from '@/utils/exchangeCredential'
 import {
   normalizeTimestampMilliseconds,
+  strategyCapital,
   strategyExchangeId,
   strategyExecutionMode,
   strategyLeverage,
@@ -357,6 +438,7 @@ export default {
     strategies: { type: Array, default: () => [] },
     loading: { type: Boolean, default: false },
     loadError: { type: Boolean, default: false },
+    refreshedAt: { type: [Date, String, Number], default: '' },
     dark: { type: Boolean, default: false },
     initialStrategyId: { type: Number, default: 0 },
     controlLoadingId: { type: [Number, String], default: null }
@@ -370,15 +452,26 @@ export default {
       detailTab: 'overview',
       statusTab: 'all',
       keyword: '',
+      currentPage: 1,
+      pageSize: 10,
       curve: [],
       detailLoading: false,
       chart: null,
-      detailRequestId: 0
+      detailRequestId: 0,
+      positionSummary: { count: 0, cost: 0, marketValue: 0, unrealizedPnl: 0 }
     }
   },
   computed: {
     isManagedStrategy () { return !!(strategyTradingConfig(this.selectedStrategy || {}).position_management || {}).enabled },
     entryReason () { return (strategyTradingConfig(this.selectedStrategy || {}).position_management || {}).entry_reason || '' },
+    marketplaceEnabled () {
+      return this.$store.state.features.config.marketplace_enabled !== false
+    },
+    popconfirmClass () {
+      return this.dark
+        ? 'live-operation-popconfirm live-operation-popconfirm--dark'
+        : 'live-operation-popconfirm'
+    },
     selectedStrategy () {
       return this.strategies.find(item => item.id === this.selectedId) || null
     },
@@ -396,6 +489,9 @@ export default {
       const hasGridParameters = ['gridcount', 'lowerprice', 'upperprice'].every(key => parameterKeys.includes(key))
       const triggerMode = String(this.health(strategy).trigger_mode || '').toLowerCase()
       return type === 'grid' || hasGridParameters || template.includes('robot_v2_grid') || triggerMode === 'exchange_resting_orders'
+    },
+    isPortfolioStrategy () {
+      return this.isPortfolio(this.selectedStrategy)
     },
     gridOrdersTabLabel () {
       return this.$t(this.executionMode(this.selectedStrategy || {}) === 'signal'
@@ -423,7 +519,11 @@ export default {
         ? this.attentionStrategies
         : this.statusTab === 'running' ? this.runningStrategies : this.strategies
       const term = this.keyword.trim().toLowerCase()
-      return source.filter(item => !term || [item.strategy_name, item.id, this.symbol(item)].join(' ').toLowerCase().includes(term))
+      return source.filter(item => !term || [item.strategy_name, item.id, this.symbol(item), this.strategyTargetLabel(item)].join(' ').toLowerCase().includes(term))
+    },
+    paginatedStrategies () {
+      const start = (this.currentPage - 1) * this.pageSize
+      return this.filteredStrategies.slice(start, start + this.pageSize)
     },
     hasEquitySeries () {
       return this.curve.filter(item => Number.isFinite(Number(item && (item.equity != null ? item.equity : item.value)))).length >= 2
@@ -488,7 +588,14 @@ export default {
         const current = list.find(item => item.id === this.selectedId)
         const next = preferred || current || list.find(this.isRunning) || list[0]
         if (next && next.id !== this.selectedId) this.selectStrategy(next)
+        this.clampCurrentPage()
       }
+    },
+    statusTab () {
+      this.currentPage = 1
+    },
+    keyword () {
+      this.currentPage = 1
     },
     dark () {
       this.$nextTick(this.renderChart)
@@ -515,10 +622,22 @@ export default {
       this.$emit('stop', this.selectedStrategy, { closePositions: true, exitReason: this.exitReason })
       this.reasonCloseVisible = false
     },
+    clampCurrentPage () {
+      const lastPage = Math.max(1, Math.ceil(this.filteredStrategies.length / this.pageSize))
+      this.currentPage = Math.min(this.currentPage, lastPage)
+    },
+    handlePageChange (page) {
+      this.currentPage = Number(page) || 1
+      const list = this.$el && this.$el.querySelector('.strategy-list')
+      if (list) list.scrollTop = 0
+    },
     selectStrategy (strategy) {
       if (!strategy || !strategy.id) return
+      const index = this.filteredStrategies.findIndex(item => Number(item.id) === Number(strategy.id))
+      if (index >= 0) this.currentPage = Math.floor(index / this.pageSize) + 1
       this.selectedId = strategy.id
       this.detailTab = 'overview'
+      this.positionSummary = { count: 0, cost: 0, marketValue: 0, unrealizedPnl: 0 }
       this.loadDetails(strategy.id)
     },
     async loadDetails (id) {
@@ -569,6 +688,40 @@ export default {
       return exchangeId ? getExchangeDisplayName(exchangeId) : ''
     },
     tradingConfig (strategy) { return strategyTradingConfig(strategy) },
+    strategyManifest (strategy) {
+      const config = this.tradingConfig(strategy || {})
+      const raw = config.strategy_manifest || config.strategyManifest || (strategy && strategy.strategy_manifest) || {}
+      return this.parseObject(raw)
+    },
+    parseObject (value) {
+      if (value && typeof value === 'object') return value
+      if (typeof value !== 'string' || !value.trim()) return {}
+      try {
+        const parsed = JSON.parse(value)
+        return parsed && typeof parsed === 'object' ? parsed : {}
+      } catch (_) {
+        return {}
+      }
+    },
+    isPortfolio (strategy) {
+      if (!strategy) return false
+      const manifest = this.strategyManifest(strategy)
+      const config = this.tradingConfig(strategy)
+      const strategyType = String(manifest.strategyType || manifest.strategy_type || config.strategy_type || strategy.strategy_type || '').toLowerCase()
+      const rawSymbol = String(this.symbol(strategy) || '').toLowerCase()
+      return strategyType === 'portfolio' || rawSymbol.startsWith('basket:') || rawSymbol.startsWith('universe:')
+    },
+    strategyTargetLabel (strategy) {
+      if (!strategy) return ''
+      const manifest = this.strategyManifest(strategy)
+      const universe = this.parseObject(manifest.universe)
+      if (universe.reference) return this.$t('strategyV2.dynamicUniverse', { reference: universe.reference })
+      const instruments = Array.isArray(universe.instruments) ? universe.instruments : []
+      if (instruments.length === 1) return String(instruments[0].symbol || this.symbol(strategy) || '')
+      if (instruments.length > 1) return this.$t('strategyV2.symbolCount', { count: instruments.length })
+      const rawSymbol = String(this.symbol(strategy) || '')
+      return this.isPortfolio(strategy) ? rawSymbol.replace(/^(basket|universe):/i, '') : rawSymbol
+    },
     executionLabel (strategy) { return this.executionMode(strategy) === 'live' ? this.$t('systemOverview.live') : this.$t('systemOverview.signal') },
     symbol (strategy) { return strategySymbol(strategy) },
     timeframe (strategy) {
@@ -576,6 +729,7 @@ export default {
     },
     health (strategy) { return strategy && strategy.runtime_health || {} },
     healthState (strategy) {
+      if (!this.isRunning(strategy)) return 'inactive'
       const health = this.health(strategy)
       if (health.position_drift_blocked || Number(health.position_drift_count || 0) > 0) return 'degraded'
       return String(health.health || (this.isRunning(strategy) ? 'unknown' : 'inactive')).toLowerCase()
@@ -583,6 +737,7 @@ export default {
     healthLabel (strategy) { return this.$t(`liveMonitor.${this.healthState(strategy)}`) },
     healthClass (strategy) { return `health-${this.healthState(strategy)}` },
     needsAttention (strategy) {
+      if (!this.isRunning(strategy)) return false
       const health = this.health(strategy)
       if (typeof health.needs_attention === 'boolean') return health.needs_attention
       return ['degraded', 'stale', 'offline'].includes(this.healthState(strategy)) ||
@@ -590,12 +745,58 @@ export default {
         Boolean(health.position_drift_blocked) ||
         Number(health.position_drift_count || 0) > 0
     },
-    statusClass (strategy) { return this.needsAttention(strategy) ? 'warning' : (this.isRunning(strategy) ? 'running' : 'stopped') },
-    statusLabel (strategy) { return this.needsAttention(strategy) ? this.healthLabel(strategy) : (this.isRunning(strategy) ? this.$t('systemOverview.running') : this.$t('systemOverview.stopped')) },
+    attentionReasonLabel (strategy) {
+      const health = this.health(strategy)
+      const reasons = Array.isArray(health.attention_reasons) ? health.attention_reasons : []
+      const reason = String(reasons[0] || health.last_error || '').trim().toLowerCase()
+      const reasonKeys = {
+        recent_order_failure: 'recentOrderFailure',
+        position_drift: 'positionDrift',
+        runtime_stale: 'runtimeStale',
+        runtime_offline: 'runtimeOffline',
+        runtime_unknown: 'runtimeUnknown',
+        live_price_stale: 'priceUnavailable',
+        live_price_unavailable: 'priceUnavailable',
+        market_data_unavailable: 'priceUnavailable'
+      }
+      const suffix = reasonKeys[reason] || 'generic'
+      return this.$t(`strategyCenter.console.healthReason.${suffix}`)
+    },
+    stoppedReasonLabel (strategy) {
+      if (this.isRunning(strategy)) return ''
+      const raw = String(this.health(strategy).stop_reason || '').trim().toLowerCase()
+      if (!raw) return ''
+      let suffix = ''
+      if (raw.includes('liquidation')) suffix = 'liquidation'
+      else if (raw.includes('exchange_adl') || /\badl\b/.test(raw)) suffix = 'adl'
+      else if (raw.includes('equity_take_profit')) suffix = 'equityTakeProfit'
+      else if (raw.includes('equity_stop_loss') || raw.includes('equity risk stopped')) suffix = 'equityStopLoss'
+      else if (raw.includes('risk') || raw.includes('auto-stopped')) suffix = 'riskProtection'
+      return suffix ? this.$t(`strategyCenter.console.stopReason.${suffix}`) : ''
+    },
+    statusClass (strategy) {
+      if (this.needsAttention(strategy)) return 'warning'
+      if (this.healthState(strategy) === 'starting') return 'starting'
+      return this.isRunning(strategy) ? 'running' : 'stopped'
+    },
+    statusLabel (strategy) {
+      if (this.needsAttention(strategy) || this.healthState(strategy) === 'starting') return this.healthLabel(strategy)
+      return this.isRunning(strategy) ? this.$t('systemOverview.running') : this.$t('systemOverview.stopped')
+    },
     strategyPnl (strategy) {
       if (!strategy || strategy.today_pnl == null || strategy.today_pnl === '') return null
       const value = Number(strategy.today_pnl)
       return Number.isFinite(value) ? value : null
+    },
+    strategyTotalPnl (strategy) {
+      if (!strategy || strategy.total_pnl == null || strategy.total_pnl === '') return null
+      const value = Number(strategy.total_pnl)
+      return Number.isFinite(value) ? value : null
+    },
+    strategyTotalReturn (strategy) {
+      const pnl = this.strategyTotalPnl(strategy)
+      const capital = strategyCapital(strategy)
+      return pnl == null || !Number.isFinite(capital) || capital <= 0 ? null : pnl / capital
     },
     lastActivity (strategy) {
       return this.health(strategy).last_heartbeat_at || strategyLastActivity(strategy)
@@ -605,6 +806,11 @@ export default {
       if (value == null || value === '' || !Number.isFinite(Number(value))) return '—'
       const number = Number(value)
       return `${number > 0 ? '+' : ''}${number.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    },
+    formatPnlPercent (value) {
+      if (value == null || value === '' || !Number.isFinite(Number(value))) return '—'
+      const number = Number(value) * 100
+      return `${number > 0 ? '+' : ''}${number.toFixed(2)}%`
     },
     formatPercent (value, signed = true) { const number = Number(value || 0) * 100; return `${signed && number > 0 ? '+' : ''}${number.toFixed(2)}%` },
     formatLiveMoney (value, signed = false) {
@@ -645,6 +851,16 @@ export default {
   -webkit-font-smoothing: antialiased;
 }
 .strategy-master { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid #e4e8ee; background: #fafbfc; }
+.master-command-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.master-health { display: flex; align-items: center; min-width: 0; gap: 6px; color: #3f7c57; font-size: 11px; font-weight: 550; white-space: nowrap; }
+.master-health i { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #22a95a; box-shadow: 0 0 0 3px rgba(34, 169, 90, .1); }
+.master-health small { overflow: hidden; color: #8a94a3; font-size: 10px; font-weight: 450; text-overflow: ellipsis; }
+.master-health.is-warning { color: #b06b18; }
+.master-health.is-warning i { background: #d68a24; box-shadow: 0 0 0 3px rgba(214, 138, 36, .12); }
+.master-actions { display: flex; align-items: center; flex: 0 0 auto; gap: 5px; }
+.master-actions ::v-deep .ant-btn { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 8px; border-radius: 5px; font-size: 11px; line-height: 1; }
+.master-actions ::v-deep .ant-btn > .anticon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.master-actions ::v-deep .ant-btn:last-child { width: 28px; padding: 0; }
 .master-tabs { display: grid; grid-template-columns: repeat(3, 1fr); padding: 14px 14px 0; border-bottom: 1px solid #e7eaf0; }
 .master-tabs button { position: relative; display: flex; justify-content: center; gap: 6px; padding: 11px 4px 13px; border: 0; background: transparent; color: #667085; font-size: 14px; font-weight: 500; cursor: pointer; }
 .master-tabs button::after { content: ''; position: absolute; left: 18%; right: 18%; bottom: -1px; height: 2px; background: transparent; }
@@ -666,9 +882,11 @@ export default {
 .row-main small { overflow: hidden; color: #788391; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .row-status { position: relative; padding-left: 12px; color: #525d6b; font-size: 12px; font-weight: 500; }
 .row-status > i { position: absolute; left: 0; top: 4px; width: 6px; height: 6px; border-radius: 50%; }
-.row-status > i.running { background: #28a85f; }.row-status > i.warning { background: #e16b47; }.row-status > i.stopped { background: #858c96; }
+.row-status > i.running { background: #28a85f; }.row-status > i.starting { background: #d99a22; }.row-status > i.warning { background: #e16b47; }.row-status > i.stopped { background: #858c96; }
 .row-status em { width: max-content; padding: 1px 5px; border: 1px solid #dfe3e8; border-radius: 3px; color: #697382; font-size: 11px; font-style: normal; font-weight: 500; }.row-status em.live { border-color: rgba(222, 164, 24, .35); color: #a66f00; }
-.row-pnl { text-align: right; color: #596273; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.row-pnl { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; color: #596273; font-variant-numeric: tabular-nums; }
+.row-pnl strong { font-size: 13px; font-weight: 650; }
+.row-pnl small { color: currentColor; font-size: 11px; font-weight: 500; opacity: .82; }
 .profit { color: #24a25a !important; }.loss { color: #d95656 !important; }
 .list-empty, .section-empty { display: flex; align-items: center; justify-content: center; min-height: 180px; color: #949ca7; }.section-empty.compact { min-height: 110px; }
 .strategy-master footer { padding: 12px 16px; border-top: 1px solid #e7eaf0; color: #7d8794; font-size: 12px; }
@@ -676,7 +894,7 @@ export default {
 .detail-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid #e6e9ee; }
 .detail-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }.detail-title-line h2 { margin: 0; color: #151d29; font-size: 21px; font-weight: 700; letter-spacing: -.01em; }.detail-symbol { color: #667085; font-size: 13px; font-weight: 500; }
 .detail-header p { margin: 7px 0 0; color: #778290; font-size: 12px; font-variant-numeric: tabular-nums; }.detail-header p span { margin: 0 6px; }
-.status-pill, .execution-pill, .exchange-pill { padding: 2px 7px; border-radius: 3px; font-size: 12px; font-weight: 500; }.status-pill.running { color: #269d58; background: rgba(38, 157, 88, .09); }.status-pill.warning { color: #cb5f3f; background: rgba(203, 95, 63, .1); }.status-pill.stopped { color: #66717f; background: #eef0f3; }.execution-pill { border: 1px solid #e1e4e8; color: #66717f; }.execution-pill.live { border-color: rgba(225, 164, 22, .38); color: #a86f00; }.exchange-pill { display: inline-flex; align-items: center; gap: 5px; border: 1px solid rgba(24, 144, 255, .24); color: #1677b8; background: rgba(24, 144, 255, .06); }
+.status-pill, .execution-pill, .exchange-pill, .portfolio-pill { padding: 2px 7px; border-radius: 3px; font-size: 12px; font-weight: 500; }.status-pill.running { color: #269d58; background: rgba(38, 157, 88, .09); }.status-pill.starting { color: #a66f00; background: rgba(225, 164, 22, .11); }.status-pill.warning { color: #cb5f3f; background: rgba(203, 95, 63, .1); }.status-pill.stopped { color: #66717f; background: #eef0f3; }.execution-pill { border: 1px solid #e1e4e8; color: #66717f; }.execution-pill.live { border-color: rgba(225, 164, 22, .38); color: #a86f00; }.exchange-pill, .portfolio-pill { display: inline-flex; align-items: center; gap: 5px; }.exchange-pill { border: 1px solid rgba(24, 144, 255, .24); color: #1677b8; background: rgba(24, 144, 255, .06); }.portfolio-pill { border: 1px solid color-mix(in srgb, var(--primary-color, #1890ff) 28%, transparent); color: var(--primary-color, #1890ff); background: color-mix(in srgb, var(--primary-color, #1890ff) 8%, transparent); }
 .detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .pause-actions { display: inline-flex; gap: 8px; }
 .delete-strategy-button:not([disabled]) { border-color: rgba(217, 86, 86, .4); color: #d95656; }
@@ -684,7 +902,9 @@ export default {
 .runtime-status-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin: 10px 2px 12px; color: #788391; font-size: 12px; }
 .runtime-status-bar > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .runtime-status-bar strong { color: #202a37; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.health-healthy { color: #25a25a !important; }.health-degraded,.health-stale { color: #d18425 !important; }.health-offline { color: #d95656 !important; }
+.runtime-status-bar .runtime-attention-reason { flex: 1 1 260px; color: #b76b18; white-space: normal; }
+.runtime-status-bar .runtime-stop-reason { flex: 1 1 260px; color: var(--sc-negative, #d14f5a); white-space: normal; }
+.health-healthy { color: #25a25a !important; }.health-starting { color: #b77b10 !important; }.health-degraded,.health-stale { color: #d18425 !important; }.health-offline { color: #d95656 !important; }
 .metric-section { margin-bottom: 12px; }
 .metric-section-head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; padding: 0 2px 6px; }
 .metric-section-head h3 { margin: 0; color: #353f4c; font-size: 13px; font-weight: 650; }
@@ -705,11 +925,12 @@ export default {
 .equity-chart { height: 310px; }
 .overview-equity-panel { margin-top: 12px; }
 .overview-positions-panel ::v-deep .position-records { min-height: 0; }
-.overview-positions-panel ::v-deep .positions-section { padding: 0 14px 14px; }
+.overview-positions-panel ::v-deep .positions-section { padding: 12px 14px 14px; }
 .overview-positions-panel ::v-deep .strategy-tab-empty { min-height: 132px; border: 0; background: transparent; }
 .workspace-empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 620px; padding: 30px; text-align: center; }.workspace-empty > .anticon { margin-bottom: 18px; color: #d19a18; font-size: 42px; }.workspace-empty h2 { margin: 0 0 8px; }.workspace-empty p { max-width: 430px; margin-bottom: 20px; color: #7b8490; }.detail-empty { display: flex; align-items: center; justify-content: center; }
-.theme-dark { border-color: #262a30; background: #111315; color: #e5e7eb; .strategy-master { border-color: #292d33; background: #121416; }.master-tabs,.strategy-master footer { border-color: #292d33; }.master-tabs b { background: #25282d; color: #a5abb4; }.strategy-row { border-color: #272b31; }.strategy-row:hover { background: #191c20; }.strategy-row.selected { background: #211d13; }.row-main strong { color: #e7e9ed; }.row-main small,.row-status { color: #818995; }.row-status em { border-color: #383c43; color: #959ca6; }.strategy-detail { background: #101214; }.detail-header,.section-head { border-color: #292d33; }.detail-title-line h2 { color: #f0f1f3; }.status-pill.stopped { background: #262a2f; color: #9ba2ab; }.execution-pill { border-color: #3a3e45; }.runtime-status-bar strong { color: #e1e4e8; }.metric-section-head h3 { color: #d8dce2; }.panel-section { border-color: #292d33; background: #131517; }.section-head h3 { color: #e0e3e7; }.master-search ::v-deep .ant-input { border-color: #30343a; background: #181b1e; color: #e4e7eb; }.master-search ::v-deep .ant-input-search-icon,.master-search ::v-deep .ant-input-clear-icon { color: #8f9baa; }.master-search ::v-deep .ant-input-search-icon:hover,.master-search ::v-deep .ant-input-clear-icon:hover { color: #f1f5f9; }.workspace-empty h2 { color: #eceef1; }}
+.theme-dark { border-color: #2d2d2d; background: #111111; color: #e5e7eb; .strategy-master { border-color: #2d2d2d; background: #141414; }.master-tabs,.strategy-master footer { border-color: #2d2d2d; }.master-tabs b { background: #242424; color: #a5abb4; }.strategy-row { border-color: #2a2a2a; }.strategy-row:hover { background: #181818; }.strategy-row.selected { background: #211d13; }.row-main strong { color: #e7e9ed; }.row-main small,.row-status { color: #818995; }.row-status em { border-color: #3a3a3a; color: #959ca6; }.strategy-detail { background: #0d0d0d; }.detail-header,.section-head { border-color: #2d2d2d; }.detail-title-line h2 { color: #f0f1f3; }.status-pill.stopped { background: #262626; color: #9ba2ab; }.execution-pill { border-color: #3b3b3b; }.runtime-status-bar strong { color: #e1e4e8; }.metric-section-head h3 { color: #d8dce2; }.panel-section { border-color: #2d2d2d; background: #141414; }.section-head h3 { color: #e0e3e7; }.master-search ::v-deep .ant-input { border-color: #333333; background: #181818; color: #e4e7eb; }.master-search ::v-deep .ant-input-search-icon,.master-search ::v-deep .ant-input-clear-icon { color: #8f9baa; }.master-search ::v-deep .ant-input-search-icon:hover,.master-search ::v-deep .ant-input-clear-icon:hover { color: #f1f5f9; }.workspace-empty h2 { color: #eceef1; }}
 .theme-dark .exchange-pill { border-color: rgba(64, 169, 255, .3); color: #69c0ff; background: rgba(24, 144, 255, .1); }
+.theme-dark .portfolio-pill { border-color: color-mix(in srgb, var(--primary-color, #1890ff) 38%, transparent); background: color-mix(in srgb, var(--primary-color, #1890ff) 14%, transparent); }
 
 /* Operational console layout */
 .operations-workspace {
@@ -726,6 +947,155 @@ export default {
   width: 100%;
   height: 100%;
   min-height: 0;
+  overflow-y: auto;
+  justify-content: flex-start;
+  padding: clamp(56px, 18vh, 240px) 24px 40px;
+  background: var(--sc-surface);
+}
+.workspace-empty__content {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+.workspace-empty__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 20px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--primary-color, #1890ff) 8%, var(--sc-surface));
+  color: var(--primary-color, #1890ff);
+  font-size: 24px;
+}
+.workspace-empty .workspace-empty__content h2 {
+  margin: 0 0 10px;
+  color: var(--sc-heading);
+  font-size: clamp(22px, 2vw, 26px);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.workspace-empty .workspace-empty__content p {
+  max-width: 520px;
+  margin: 0 auto;
+  color: var(--sc-muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.workspace-empty__steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: var(--sc-muted);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+}
+.workspace-empty__number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--sc-border);
+  border-radius: 50%;
+  background: var(--sc-surface-subtle);
+  color: var(--sc-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.workspace-empty__choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 28px;
+
+  &--single {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 400px;
+    margin-right: auto;
+    margin-left: auto;
+  }
+}
+.run-start-card {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 12px;
+  min-height: 116px;
+  padding: 20px;
+  border: 1px solid var(--sc-border);
+  border-radius: 10px;
+  background: var(--sc-surface);
+  color: var(--sc-heading);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .16s ease, background-color .16s ease;
+
+  &--primary {
+    border-color: color-mix(in srgb, var(--primary-color, #1890ff) 32%, var(--sc-border));
+    background: color-mix(in srgb, var(--primary-color, #1890ff) 3%, var(--sc-surface));
+  }
+  &:hover {
+    border-color: var(--primary-color, #1890ff);
+    background: color-mix(in srgb, var(--primary-color, #1890ff) 5%, var(--sc-surface));
+    color: var(--sc-heading);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--primary-color, #1890ff);
+    outline-offset: 3px;
+  }
+}
+.run-start-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--primary-color, #1890ff) 9%, var(--sc-surface));
+  color: var(--primary-color, #1890ff);
+  font-size: 18px;
+}
+.run-start-card__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  strong { font-size: 14px; font-weight: 600; line-height: 1.4; }
+  small { color: var(--sc-muted); font-size: 12px; line-height: 1.6; }
+}
+.run-start-card__arrow {
+  color: var(--sc-subtle);
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .operations-workspace.is-empty .workspace-empty {
+    padding: 36px 20px;
+    min-height: 440px;
+  }
+  .workspace-empty__choices { grid-template-columns: 1fr; }
+  .workspace-empty__steps {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 0 20px;
+    text-align: left;
+
+    li { justify-content: flex-start; }
+  }
 }
 .strategy-master {
   min-height: 0;
@@ -786,6 +1156,13 @@ export default {
 }
 .list-empty > .anticon { color: #9aa3af; font-size: 24px; }
 .strategy-master footer { margin-top: 10px; padding: 4px 4px 0; border: 0; }
+.master-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.master-footer > span { flex: 0 0 auto; white-space: nowrap; }
+.master-footer ::v-deep .ant-pagination { margin: 0; color: inherit; font-size: 11px; }
+.master-footer ::v-deep .ant-pagination-simple .ant-pagination-simple-pager { height: 24px; margin-right: 4px; line-height: 24px; }
+.master-footer ::v-deep .ant-pagination-simple .ant-pagination-simple-pager input { width: 28px; height: 24px; padding: 0 3px; border-color: var(--sc-border, #e1e6ec); background: var(--sc-surface, #fff); color: var(--sc-text, #182230); }
+.master-footer ::v-deep .ant-pagination-prev,
+.master-footer ::v-deep .ant-pagination-next { min-width: 24px; height: 24px; line-height: 24px; }
 .strategy-detail {
   min-height: 0;
   overflow-y: auto;
@@ -802,7 +1179,8 @@ export default {
 }
 .detail-title-line { gap: 8px; }
 .detail-title-line h2 { font-size: 22px; }
-.detail-actions ::v-deep .ant-btn { height: 36px; border-radius: 6px; }
+.detail-actions ::v-deep .ant-btn { display: inline-flex; align-items: center; justify-content: center; height: 36px; border-radius: 6px; line-height: 1; }
+.detail-actions ::v-deep .ant-btn > .anticon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
 .runtime-tabs { margin-top: 12px; }
 .runtime-tabs ::v-deep .ant-tabs-bar {
   margin: 0 0 12px;
@@ -895,6 +1273,188 @@ export default {
   border: 0;
   background: transparent;
 }
+
+.operations-workspace {
+  border-color: var(--sc-border, #e1e6ec);
+  border-radius: var(--sc-radius-lg, 10px);
+  background: var(--sc-surface, #fff);
+  color: var(--sc-text, #182230);
+  box-shadow: var(--sc-shadow, 0 8px 24px rgba(24, 34, 48, .05));
+  font-size: 13px;
+  line-height: 1.5;
+}
+.strategy-master {
+  border-color: var(--sc-border, #e1e6ec);
+  background: var(--sc-surface-subtle, #f8fafb);
+}
+.master-tabs {
+  border-color: var(--sc-border, #e1e6ec);
+  background: var(--sc-surface-muted, #f1f4f7);
+}
+.master-tabs button {
+  min-height: 54px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--sc-muted, #667085);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.2;
+  text-align: center;
+}
+.master-tab__label {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  overflow-wrap: anywhere;
+}
+.master-tabs .master-tab__count {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  color: var(--sc-subtle, #8a94a3);
+  background: transparent;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
+}
+.master-tabs button.active { background: var(--sc-surface, #fff); color: var(--primary-color, #1890ff); }
+.master-tabs button.active .master-tab__count { color: currentColor; opacity: .82; }
+.master-columns { color: var(--sc-subtle, #8a94a3); font-size: 11px; }
+.strategy-list { border-color: var(--sc-border, #e1e6ec); background: var(--sc-surface, #fff); }
+.strategy-row { border-color: var(--sc-border-soft, #ebeff3); }
+.strategy-row:hover { background: var(--sc-surface-subtle, #f8fafb); }
+.strategy-row.selected { background: color-mix(in srgb, var(--primary-color, #1890ff) 8%, var(--sc-surface, #fff)); }
+.row-main strong { color: var(--sc-heading, #111827); font-size: 13px; font-weight: 650; }
+.row-main small, .row-status { color: var(--sc-muted, #667085); font-size: 11px; }
+.row-status em { border-color: var(--sc-border, #e1e6ec); color: var(--sc-muted, #667085); font-size: 10px; }
+.row-pnl { color: var(--sc-muted, #667085); }
+.row-pnl strong { font-size: 12px; }
+.row-pnl small { font-size: 10px; }
+.profit { color: var(--sc-positive, #218653) !important; }
+.loss { color: var(--sc-negative, #d14f5a) !important; }
+.strategy-master footer { color: var(--sc-muted, #667085); font-size: 11px; }
+.strategy-detail { background: var(--sc-page, #f5f7f9); }
+.detail-header {
+  padding: 14px 16px;
+  border-color: var(--sc-border, #e1e6ec);
+  border-radius: var(--sc-radius-md, 8px);
+  background: var(--sc-surface, #fff);
+}
+.detail-title-line h2 { color: var(--sc-heading, #111827); font-size: 20px; font-weight: 700; }
+.detail-symbol, .detail-header p { color: var(--sc-muted, #667085); }
+.status-pill, .execution-pill, .exchange-pill, .portfolio-pill { border-radius: 4px; font-size: 11px; }
+.runtime-status-bar { margin: 9px 2px 10px; color: var(--sc-muted, #667085); font-size: 11px; }
+.runtime-status-bar strong { color: var(--sc-text, #182230); font-size: 11px; }
+.metric-section { margin-bottom: 10px; }
+.metric-section-head { min-height: 25px; padding-bottom: 5px; }
+.metric-section-head h3 { color: var(--sc-text, #182230); font-size: 12px; font-weight: 650; }
+.metric-section-head > span { color: var(--sc-subtle, #8a94a3); font-size: 10px; }
+.financial-strip, .performance-strip { gap: 8px; }
+.financial-strip > div, .performance-strip > div {
+  padding: 10px 12px;
+  border-color: var(--sc-border, #e1e6ec);
+  border-radius: var(--sc-radius-md, 8px);
+  background: var(--sc-surface, #fff);
+}
+.financial-strip > div { min-height: 76px; }
+.performance-strip > div { min-height: 66px; }
+.financial-strip span, .performance-strip span { color: var(--sc-muted, #667085); font-size: 11px; }
+.financial-strip strong, .performance-strip strong { color: var(--sc-text, #182230); font-size: 16px; }
+.financial-strip small, .performance-strip small { color: var(--sc-subtle, #8a94a3); font-size: 10px; }
+.financial-strip .primary-financial-card {
+  border-color: color-mix(in srgb, var(--primary-color, #1890ff) 30%, var(--sc-border, #e1e6ec));
+  background: color-mix(in srgb, var(--primary-color, #1890ff) 5%, var(--sc-surface, #fff));
+}
+.financial-strip .primary-financial-card strong { font-size: 17px; }
+.performance-strip .drawdown-value { color: var(--sc-warning, #b37816); }
+.runtime-tabs ::v-deep .ant-tabs-bar {
+  border-color: var(--sc-border, #e1e6ec);
+  border-radius: var(--sc-radius-md, 8px);
+  background: var(--sc-surface, #fff);
+}
+.runtime-tabs ::v-deep .ant-tabs-nav .ant-tabs-tab { color: var(--sc-muted, #667085); font-size: 12px; }
+.runtime-tabs ::v-deep .strategy-tab-pane-inner {
+  border-color: var(--sc-border, #e1e6ec);
+  border-radius: var(--sc-radius-md, 8px);
+  background: var(--sc-surface, #fff);
+}
+.panel-section {
+  border-color: var(--sc-border, #e1e6ec);
+  border-radius: var(--sc-radius-md, 8px);
+  background: var(--sc-surface, #fff);
+  box-shadow: none;
+}
+.section-head { min-height: 46px; padding: 0 14px; border-color: var(--sc-border-soft, #ebeff3); }
+.section-head h3 { color: var(--sc-text, #182230); font-size: 14px; }
+.section-head > span { color: var(--sc-muted, #667085); font-size: 11px; }
+.section-empty { background: var(--sc-surface-subtle, #f8fafb); color: var(--sc-subtle, #8a94a3); }
+
+.theme-dark.operations-workspace {
+  border-color: var(--sc-border);
+  background: var(--sc-surface);
+  color: var(--sc-text);
+  box-shadow: var(--sc-shadow);
+  .strategy-master { border-color: var(--sc-border); background: var(--sc-page); }
+  .master-tabs { border-color: var(--sc-border); background: var(--sc-surface); }
+  .master-tabs button.active { background: var(--sc-surface-muted); }
+  .master-tabs .master-tab__count { color: var(--sc-subtle); background: transparent; }
+  .master-tabs button.active .master-tab__count { color: currentColor; }
+  .master-health { color: var(--sc-positive); }
+  .master-health small { color: var(--sc-subtle); }
+  .strategy-list { border-color: var(--sc-border); background: var(--sc-surface); }
+  .master-footer ::v-deep .ant-pagination-prev .ant-pagination-item-link,
+  .master-footer ::v-deep .ant-pagination-next .ant-pagination-item-link { border-color: var(--sc-border); background: var(--sc-surface); color: var(--sc-muted); }
+  .strategy-row { border-color: var(--sc-border-soft); }
+  .strategy-row:hover { background: var(--sc-surface-subtle); }
+  .strategy-row.selected { background: color-mix(in srgb, var(--primary-color, #52c41a) 11%, var(--sc-surface)); }
+  .row-main strong { color: var(--sc-heading); }
+  .row-main small, .row-status, .row-pnl { color: var(--sc-muted); }
+  .strategy-detail { background: var(--sc-page); }
+  .detail-header,
+  .financial-strip > div,
+  .performance-strip > div,
+  .panel-section { border-color: var(--sc-border); background: var(--sc-surface); }
+  .financial-strip .primary-financial-card {
+    border-color: color-mix(in srgb, var(--primary-color, #52c41a) 34%, var(--sc-border));
+    background: color-mix(in srgb, var(--primary-color, #52c41a) 6%, var(--sc-surface));
+  }
+  .runtime-tabs ::v-deep .ant-tabs-bar,
+  .runtime-tabs ::v-deep .strategy-tab-pane-inner { border-color: var(--sc-border); background: var(--sc-surface); }
+  .financial-strip strong,
+  .performance-strip strong,
+  .runtime-status-bar strong,
+  .section-head h3,
+  .metric-section-head h3 { color: var(--sc-text); }
+  .section-empty { background: var(--sc-page); }
+}
 @media (max-width: 1080px) { .operations-workspace { grid-template-columns: 290px minmax(0, 1fr); }.financial-strip,.performance-strip { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 760px) { .operations-workspace { display: block; height: auto; }.strategy-master { max-height: 430px; border-right: 0; border-bottom: 1px solid #e4e8ee; }.strategy-detail { overflow: visible; padding: 14px; }.detail-header { flex-direction: column; }.detail-actions { width: 100%; }.detail-actions .ant-btn { flex: 1; }.pause-actions { width: 100%; }.financial-strip,.performance-strip { grid-template-columns: repeat(2, 1fr); }.metric-section-head { align-items: flex-start; flex-direction: column; gap: 2px; }.equity-chart { height: 240px; } }
+</style>
+
+<style lang="less">
+.live-operation-popconfirm--dark {
+  .ant-popover-inner {
+    border: 1px solid #343941;
+    background: #1b1d20;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .42);
+  }
+  .ant-popover-message-title { color: #f2f4f7; }
+  .ant-popover-message > .anticon { color: #e6a817; }
+  .ant-popover-buttons .ant-btn:not(.ant-btn-primary) {
+    border-color: #454b55;
+    background: #25282d;
+    color: #e7e9ed;
+  }
+  .ant-popover-buttons .ant-btn:not(.ant-btn-primary):hover {
+    border-color: #6a727e;
+    color: #fff;
+  }
+  .ant-popover-arrow {
+    border-color: #1b1d20 !important;
+    background: #1b1d20;
+  }
+}
 </style>

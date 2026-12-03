@@ -1,5 +1,5 @@
 <template>
-  <div class="strategy-ide-shell qd-workspace-page" :class="{ 'theme-dark': isDarkTheme }">
+  <div class="strategy-ide-shell qd-workspace-page qd-page-frame" :class="{ 'theme-dark': isDarkTheme }">
     <div class="strategy-ide-layout">
       <a-alert
         v-if="adaptedBacktestRequired"
@@ -33,13 +33,17 @@
           :runtime-symbol-loading="strategySymbolLoading"
           :runtime-watchlist-count="strategyWatchlistOptions.length"
           :runtime-capabilities="strategyRuntimeContract"
+          :runtime-available-market-types="strategyAvailableMarketTypes"
+          :first-run-empty="showStrategyOnboarding"
           side-mode="split"
           @verified="handleStrategyVerified"
           @template-change="handleTemplateChange"
+          @starter-selected="handleStrategyStarterSelected"
+          @start-ai="handleStrategyStartAi"
           @runtime-change="handleRuntimeConfigChange"
-          @runtime-symbol-search="searchStrategySymbols"
           @runtime-symbol-change="handleRuntimeSymbolChange"
           @runtime-symbol-open="loadStrategyWatchlistOptions"
+          @runtime-symbol-add="openStrategyWatchlistModal"
         >
           <template #toolbar>
             <div class="ide-toolbar">
@@ -70,7 +74,7 @@
                   </a-button>
                   <div slot="overlay" class="strategy-source-overlay" @mousedown.stop @click.stop>
                     <div class="strategy-source-overlay-hint">{{ $t('strategyIde.marketPicker.selectorHint') }}</div>
-                    <button type="button" class="strategy-source-market-entry" @click="openStrategyMarketPicker">
+                    <button v-if="marketplaceEnabled" type="button" class="strategy-source-market-entry" @click="openStrategyMarketPicker">
                       <span><a-icon type="shop" /> {{ text.marketPickerOpen }}</span>
                       <a-icon type="right" />
                     </button>
@@ -124,7 +128,7 @@
                     <a-icon type="copy" />
                   </a-button>
                 </a-tooltip>
-                <a-tooltip v-if="currentSourceId" :title="text.publishScript">
+                <a-tooltip v-if="currentSourceId && marketplaceEnabled" :title="text.publishScript">
                   <a-button
                     class="ide-icon-btn"
                     :loading="savingScriptMode === 'publish' || publishingScript"
@@ -204,132 +208,157 @@
             </div>
           </template>
 
-          <template #ai-workspace>
-            <div
-              class="strategy-ai-workspace"
-              :class="{ 'strategy-ai-workspace--collapsed': !aiPanelExpanded }"
-            >
-              <div class="strategy-ai-header" @click="toggleStrategyAiPanel">
-                <div class="strategy-ai-header__title">
-                  <a-icon type="robot" />
-                  <strong>{{ aiWorkspaceText.title }}</strong>
-                  <span class="strategy-ai-contract-badge">
-                    {{ currentAssetType === 'portfolio_strategy' ? aiWorkspaceText.portfolioContract : aiWorkspaceText.ctaContract }}
-                  </span>
-                  <span class="strategy-ai-memory-badge">
-                    <a-icon :type="scriptCodeHidden ? 'lock' : (currentSourceId ? 'link' : 'clock-circle')" />
-                    {{ scriptCodeHidden ? aiWorkspaceText.hiddenSourceBadge : (currentSourceId ? aiWorkspaceText.memoryActive : aiWorkspaceText.temporaryMemory) }}
-                  </span>
-                </div>
-                <div class="strategy-ai-header__actions">
-                  <a-button
-                    v-if="!scriptCodeHidden && currentSourceId && (aiMessages.length || aiCandidate)"
-                    type="link"
-                    size="small"
-                    :disabled="aiStrategyGenerating"
-                    @click.stop="clearStrategyAiConversation"
-                  >{{ aiWorkspaceText.clear }}</a-button>
-                  <a-icon :type="aiPanelExpanded ? 'up' : 'down'" />
-                </div>
-              </div>
-
-              <div v-show="aiPanelExpanded" class="strategy-ai-body">
-                <div v-if="scriptCodeHidden" class="strategy-ai-locked">
-                  <a-icon type="lock" />
-                  <strong>{{ aiWorkspaceText.hiddenSourceTitle }}</strong>
-                  <span>{{ aiWorkspaceText.hiddenSourceUnavailable }}</span>
-                </div>
-                <template v-else>
-                  <div ref="strategyAiConversation" class="strategy-ai-conversation">
-                    <div v-if="aiWorkspaceLoading" class="strategy-ai-empty">
-                      <a-icon type="loading" spin />
-                      <span>{{ aiWorkspaceText.loading }}</span>
-                    </div>
-                    <div v-else-if="!aiMessages.length" class="strategy-ai-empty">
-                      <a-icon type="message" />
-                      <strong>{{ aiWorkspaceText.emptyTitle }}</strong>
-                      <span>{{ currentAssetType === 'portfolio_strategy' ? aiWorkspaceText.portfolioEmptyDesc : aiWorkspaceText.ctaEmptyDesc }}</span>
-                      <div class="strategy-ai-quick-prompts">
-                        <button
-                          v-for="item in aiStrategyQuickPrompts"
-                          :key="item.label"
-                          type="button"
-                          @click="useStrategyAiQuickPrompt(item)"
-                        >{{ item.label }}</button>
-                      </div>
-                    </div>
-
-                    <div
-                      v-for="messageItem in aiMessages"
-                      :key="messageItem.localId || messageItem.id"
-                      :class="[
-                        'strategy-ai-message',
-                        `strategy-ai-message--${messageItem.role || 'assistant'}`,
-                        { 'strategy-ai-message--error': messageItem.message_type === 'error' }
-                      ]"
-                    >
-                      <div class="strategy-ai-message__role">
-                        {{ messageItem.role === 'user' ? aiWorkspaceText.you : 'AI' }}
-                        <span
-                          v-if="messageItem.role !== 'user'"
-                          class="strategy-ai-message__badge"
-                          :class="{ 'strategy-ai-message__badge--error': messageItem.message_type === 'error' }"
-                        >
-                          {{ messageItem.message_type === 'candidate' ? aiWorkspaceText.candidateBadge : (messageItem.message_type === 'error' ? aiWorkspaceText.errorBadge : aiWorkspaceText.discussionBadge) }}
-                        </span>
-                      </div>
-                      <div class="strategy-ai-message__content" v-html="renderStrategyAiMessage(messageItem)" />
-                      <div
-                        v-if="isActiveStrategyCandidateMessage(messageItem)"
-                        class="strategy-ai-candidate"
-                        :class="{ 'strategy-ai-candidate--warning': !aiCandidateValidationPassed }"
-                      >
-                        <div>
-                          <a-icon :type="aiCandidateValidationPassed ? 'check-circle' : 'exclamation-circle'" />
-                          <span>{{ aiCandidateValidationPassed ? aiWorkspaceText.candidateValid : aiWorkspaceText.candidateNeedsReview }}</span>
-                        </div>
-                        <div class="strategy-ai-candidate__actions">
-                          <a-button size="small" @click="previewStrategyAiCandidate"><a-icon type="eye" /> {{ aiWorkspaceText.preview }}</a-button>
-                          <a-button size="small" type="primary" :disabled="!aiCandidateValidationPassed" @click="applyStrategyAiCandidate"><a-icon type="check" /> {{ aiWorkspaceText.apply }}</a-button>
-                          <a-button size="small" type="link" @click="discardStrategyAiCandidate">{{ aiWorkspaceText.discard }}</a-button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div v-if="aiStrategyGenerating" class="strategy-ai-message strategy-ai-message--assistant strategy-ai-message--thinking">
-                      <div class="strategy-ai-message__role">AI</div>
-                      <div class="strategy-ai-message__content"><a-icon type="loading" spin /> {{ aiWorkspaceText.thinking }}</div>
-                    </div>
-                  </div>
-
-                  <div class="strategy-ai-composer">
-                    <a-textarea
-                      ref="strategyAiPrompt"
-                      v-model="aiStrategyPrompt"
-                      :rows="2"
-                      :placeholder="aiWorkspaceText.placeholder"
-                      :disabled="aiStrategyGenerating || scriptCodeHidden"
-                      @input="aiInteractionMode = 'auto'"
-                      @pressEnter="handleStrategyAiEnter"
-                    />
-                    <div class="strategy-ai-composer__footer">
-                      <span>{{ aiWorkspaceText.shortcut }}</span>
-                      <a-button
-                        type="primary"
-                        class="strategy-ai-send"
-                        :loading="aiStrategyGenerating"
-                        :disabled="!String(aiStrategyPrompt || '').trim() || scriptCodeHidden"
-                        @click="sendStrategyAiTurn"
-                      >{{ aiWorkspaceText.send }}</a-button>
-                    </div>
-                  </div>
-                </template>
-              </div>
-            </div>
-          </template>
-
         </strategy-editor>
       </section>
+    </div>
+
+    <button
+      v-show="!aiPanelExpanded"
+      ref="strategyAiLauncher"
+      class="strategy-ai-launcher"
+      type="button"
+      aria-haspopup="dialog"
+      aria-controls="strategy-ai-dialog"
+      :aria-busy="aiStrategyGenerating ? 'true' : 'false'"
+      :aria-expanded="aiPanelExpanded ? 'true' : 'false'"
+      @click="toggleStrategyAiPanel"
+    >
+      <a-icon v-if="aiStrategyGenerating" type="loading" spin />
+      <QuantCatIcon v-else />
+      <span>{{ aiWorkspaceText.title }}</span>
+    </button>
+
+    <div
+      v-show="aiPanelExpanded"
+      id="strategy-ai-dialog"
+      ref="strategyAiDialog"
+      role="dialog"
+      tabindex="-1"
+      :aria-label="aiWorkspaceText.title"
+      class="strategy-ai-workspace strategy-ai-floating"
+      @keydown.esc.stop="closeStrategyAiPanel"
+    >
+      <div class="strategy-ai-header">
+        <div class="strategy-ai-header__title">
+          <a-icon type="code" />
+          <strong>{{ aiWorkspaceText.title }}</strong>
+          <span class="strategy-ai-contract-badge">
+            {{ currentAssetType === 'portfolio_strategy' ? aiWorkspaceText.portfolioContract : aiWorkspaceText.ctaContract }}
+          </span>
+          <span class="strategy-ai-memory-badge">
+            <a-icon :type="scriptCodeHidden ? 'lock' : (currentSourceId ? 'link' : 'clock-circle')" />
+            {{ scriptCodeHidden ? aiWorkspaceText.hiddenSourceBadge : (currentSourceId ? aiWorkspaceText.memoryActive : aiWorkspaceText.temporaryMemory) }}
+          </span>
+        </div>
+        <div class="strategy-ai-header__actions">
+          <a-button
+            v-if="!scriptCodeHidden && currentSourceId && (aiMessages.length || aiCandidate)"
+            type="link"
+            size="small"
+            :disabled="aiStrategyGenerating"
+            @click.stop="clearStrategyAiConversation"
+          >{{ aiWorkspaceText.clear }}</a-button>
+          <a-button
+            size="small"
+            class="strategy-ai-close"
+            :title="$t('common.close')"
+            :aria-label="$t('common.close')"
+            @click="closeStrategyAiPanel"
+          ><a-icon type="close" /></a-button>
+        </div>
+      </div>
+
+      <div v-show="aiPanelExpanded" class="strategy-ai-body">
+        <div v-if="scriptCodeHidden" class="strategy-ai-locked">
+          <a-icon type="lock" />
+          <strong>{{ aiWorkspaceText.hiddenSourceTitle }}</strong>
+          <span>{{ aiWorkspaceText.hiddenSourceUnavailable }}</span>
+        </div>
+        <template v-else>
+          <div ref="strategyAiConversation" class="strategy-ai-conversation">
+            <div v-if="aiWorkspaceLoading" class="strategy-ai-empty">
+              <a-icon type="loading" spin />
+              <span>{{ aiWorkspaceText.loading }}</span>
+            </div>
+            <div v-else-if="!displayedAiMessages.length" class="strategy-ai-empty">
+              <a-icon type="code" />
+              <strong>{{ aiWorkspaceText.emptyTitle }}</strong>
+              <div class="strategy-ai-quick-prompts">
+                <button
+                  v-for="item in aiStrategyQuickPrompts"
+                  :key="item.label"
+                  type="button"
+                  @click="useStrategyAiQuickPrompt(item)"
+                >{{ item.label }}</button>
+              </div>
+            </div>
+
+            <div
+              v-for="messageItem in displayedAiMessages"
+              :key="messageItem.localId || messageItem.id"
+              :class="[
+                'strategy-ai-message',
+                `strategy-ai-message--${messageItem.role || 'assistant'}`,
+                { 'strategy-ai-message--error': messageItem.message_type === 'error' }
+              ]"
+            >
+              <div class="strategy-ai-message__role">
+                {{ messageItem.role === 'user' ? aiWorkspaceText.you : 'AI' }}
+                <span
+                  v-if="messageItem.role !== 'user'"
+                  class="strategy-ai-message__badge"
+                  :class="{ 'strategy-ai-message__badge--error': messageItem.message_type === 'error' }"
+                >
+                  {{ messageItem.message_type === 'candidate' ? aiWorkspaceText.candidateBadge : (messageItem.message_type === 'error' ? aiWorkspaceText.errorBadge : aiWorkspaceText.discussionBadge) }}
+                </span>
+              </div>
+              <div class="strategy-ai-message__content" v-html="renderStrategyAiMessage(messageItem)" />
+              <div
+                v-if="isActiveStrategyCandidateMessage(messageItem)"
+                class="strategy-ai-candidate"
+                :class="{ 'strategy-ai-candidate--warning': !aiCandidateValidationPassed }"
+              >
+                <div>
+                  <a-icon :type="aiCandidateValidationPassed ? 'check-circle' : 'exclamation-circle'" />
+                  <span>{{ aiCandidateValidationPassed ? aiWorkspaceText.candidateValid : aiWorkspaceText.candidateNeedsReview }}</span>
+                </div>
+                <div class="strategy-ai-candidate__actions">
+                  <a-button size="small" @click="previewStrategyAiCandidate"><a-icon type="eye" /> {{ aiWorkspaceText.preview }}</a-button>
+                  <a-button size="small" type="primary" :disabled="!aiCandidateValidationPassed" @click="applyStrategyAiCandidate"><a-icon type="check" /> {{ aiWorkspaceText.apply }}</a-button>
+                  <a-button size="small" type="link" @click="discardStrategyAiCandidate">{{ aiWorkspaceText.discard }}</a-button>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="aiStrategyGenerating" class="strategy-ai-message strategy-ai-message--assistant strategy-ai-message--thinking">
+              <div class="strategy-ai-message__role">AI</div>
+              <div class="strategy-ai-message__content"><a-icon type="loading" spin /> {{ aiWorkspaceText.thinking }}</div>
+            </div>
+          </div>
+
+          <div class="strategy-ai-composer">
+            <a-textarea
+              ref="strategyAiPrompt"
+              v-model="aiStrategyPrompt"
+              :rows="2"
+              :placeholder="aiWorkspaceText.placeholder"
+              :disabled="aiStrategyGenerating || scriptCodeHidden"
+              @input="aiInteractionMode = 'auto'"
+              @pressEnter="handleStrategyAiEnter"
+            />
+            <div class="strategy-ai-composer__footer">
+              <span>{{ aiWorkspaceText.shortcut }}</span>
+              <a-button
+                type="primary"
+                class="strategy-ai-send"
+                :loading="aiStrategyGenerating"
+                :disabled="!String(aiStrategyPrompt || '').trim() || scriptCodeHidden"
+                @click="sendStrategyAiTurn"
+              >{{ aiWorkspaceText.send }}</a-button>
+            </div>
+          </div>
+        </template>
+      </div>
     </div>
 
     <a-modal
@@ -352,7 +381,7 @@
     <a-modal
       :visible="showPublishModal"
       :title="text.publishModalTitle"
-      :width="620"
+      :width="760"
       :confirmLoading="publishingScript"
       :ok-text="text.publishConfirm"
       :cancel-text="text.cancel"
@@ -370,7 +399,7 @@
             <div class="publish-summary-label">{{ text.publishModalTitle }}</div>
             <div class="publish-summary-name">{{ publishForm.name || deriveScriptName() }}</div>
           </div>
-          <a-tag class="publish-summary-tag" color="red">{{ text.marketTag }}</a-tag>
+          <a-tag class="publish-summary-tag">{{ text.marketTag }}</a-tag>
         </div>
 
         <div class="publish-note">
@@ -477,6 +506,8 @@
       :confirmLoading="indicatorConvertLoading"
       :ok-text="text.indicatorConvertConfirm"
       :cancel-text="text.cancel"
+      :width="560"
+      :ok-button-props="{ props: { disabled: !indicatorConvertContext || !indicatorConvertContext.code || indicatorConvertContext.codeHidden } }"
       :wrap-class-name="isDarkTheme ? 'indicator-convert-modal indicator-convert-modal--dark' : 'indicator-convert-modal'"
       @ok="confirmIndicatorToStrategy"
       @cancel="closeIndicatorConvertModal"
@@ -518,17 +549,10 @@
           </small>
         </div>
 
-        <a-alert
-          v-else
-          type="info"
-          show-icon
-          :message="text.indicatorConvertSelectFirst"
-        />
-
         <label class="field-label field-label--spaced">{{ text.indicatorConvertInstruction }}</label>
         <a-textarea
           v-model="indicatorConvertInstruction"
-          :auto-size="{ minRows: 5, maxRows: 8 }"
+          :auto-size="{ minRows: 3, maxRows: 5 }"
           :placeholder="text.indicatorConvertPlaceholder"
         />
         <div class="indicator-convert-note">
@@ -571,15 +595,23 @@
       @acquired="handleMarketStrategyAcquired"
     />
 
+    <add-watchlist-modal
+      :visible="showStrategyAddWatchlist"
+      :markets="strategyAddMarketKeys"
+      :watchlist="strategyWatchlistRows"
+      :initial-market="runConfig.market_category"
+      @close="showStrategyAddWatchlist = false"
+      @added="handleStrategyWatchlistAdded"
+    />
+
     <a-drawer
       :visible="showRobotBuilder"
       :title="text.robotTemplates"
-      width="min(1540px, 96vw)"
+      width="min(1280px, 92vw)"
       :destroy-on-close="true"
       :wrap-class-name="isDarkTheme ? 'robot-builder-drawer robot-builder-drawer--dark' : 'robot-builder-drawer'"
       @close="showRobotBuilder = false"
     >
-      <div class="robot-builder-intro">{{ text.robotTemplatesDesc }}</div>
       <executor-strategies embedded @generated="applyGeneratedRobot" />
     </a-drawer>
 
@@ -588,7 +620,7 @@
       :title="text.versionHistory"
       :width="640"
       :wrap-class-name="isDarkTheme ? 'script-version-drawer script-version-drawer--dark' : 'script-version-drawer'"
-      @close="showVersionDrawer = false"
+      @close="closeVersionDrawer"
     >
       <a-spin :spinning="scriptVersionLoading">
         <div class="code-version-toolbar">
@@ -599,13 +631,14 @@
         <div v-else class="code-version-list">
           <div v-for="item in scriptVersions" :key="item.id" class="code-version-item">
             <div class="code-version-item__main">
-              <strong>{{ text.versionNo.replace('{version}', item.version_no) }}</strong>
+              <strong>{{ $t('strategyIde.versionNumber', { version: item.version_no }) }}</strong>
               <span>{{ item.name || currentSourceName }}</span>
               <small>{{ formatTime(item.created_at) }}</small>
             </div>
             <div class="code-version-item__actions">
               <a-button
                 size="small"
+                :loading="previewingScriptVersionId === item.id"
                 :disabled="scriptCodeHidden || item.code_hidden || item.hidden_source"
                 @click="previewScriptVersion(item)"
               >
@@ -624,20 +657,43 @@
           </div>
         </div>
       </a-spin>
+    </a-drawer>
 
+    <a-modal
+      :visible="!!scriptVersionPreview"
+      :footer="null"
+      :width="'min(880px, 92vw)'"
+      :destroy-on-close="true"
+      :wrap-class-name="isDarkTheme ? 'script-version-preview-modal script-version-preview-modal--dark' : 'script-version-preview-modal'"
+      @cancel="closeScriptVersionPreview"
+    >
+      <template slot="title">
+        <span class="code-version-preview__title">
+          <a-icon type="code" />
+          {{ scriptVersionPreview ? text.versionPreviewTitle.replace('{version}', scriptVersionPreview.version_no) : text.versionPreview }}
+        </span>
+      </template>
       <div v-if="scriptVersionPreview" class="code-version-preview">
-        <div class="code-version-preview__head">
-          <strong>{{ text.versionPreviewTitle.replace('{version}', scriptVersionPreview.version_no) }}</strong>
-          <a-button size="small" icon="close" @click="scriptVersionPreview = null" />
+        <div class="code-version-preview__meta">
+          <div>
+            <span class="code-version-preview__badge">{{ $t('strategyIde.versionNumber', { version: scriptVersionPreview.version_no }) }}</span>
+            <strong>{{ scriptVersionPreview.name || currentSourceName }}</strong>
+          </div>
+          <span class="code-version-preview__time">{{ formatTime(scriptVersionPreview.created_at) }}</span>
         </div>
         <div v-if="scriptVersionPreview.code_hidden || scriptVersionPreview.hidden_source" class="code-version-hidden">
           <a-icon type="lock" />
           <strong>{{ text.hiddenScriptTitle }}</strong>
           <span>{{ text.versionHiddenBlocked }}</span>
         </div>
-        <pre v-else>{{ scriptVersionPreview.code }}</pre>
+        <div v-else class="code-version-viewer">
+          <div v-for="(line, index) in scriptVersionPreviewLines" :key="index" class="code-version-viewer__line">
+            <span class="code-version-viewer__number">{{ index + 1 }}</span>
+            <code>{{ line || ' ' }}</code>
+          </div>
+        </div>
       </div>
-    </a-drawer>
+    </a-modal>
   </div>
 </template>
 
@@ -648,11 +704,15 @@ import FactorLibraryModal from './FactorLibraryModal.vue'
 import UniverseLibraryModal from './UniverseLibraryModal.vue'
 import ExecutorStrategies from '@/views/executor-strategies'
 import IndicatorMarketPicker from '@/views/indicator-ide/components/IndicatorMarketPicker.vue'
+import AddWatchlistModal from '@/components/Watchlist/AddWatchlistModal.vue'
+import QuantCatIcon from '@/components/QuantCatIcon.vue'
 import { resolveIndicatorStrategyContext } from '@/utils/indicatorStrategyContext'
 import { renderSafeMarkdown } from '@/utils/safeMarkdown'
 import { applyExactCodeEdits, candidateCodeEditOperations } from '@/utils/codeEdits'
-import { getWatchlist, searchSymbols } from '@/api/market'
+import { getSymbolCapabilities, getWatchlist } from '@/api/market'
 import { CRYPTO_EXCHANGE_IDS, normalizeExchangeId, normalizeMarketType } from '@/utils/marketContext'
+import { loadEnabledMarketOptions } from '@/utils/marketModules'
+import { groupWatchlistAssets, watchlistAssetKey, watchlistContextLabel } from '@/utils/watchlistAssets'
 import {
   applyStrategyRuntimeConfigToCode,
   extractStrategyRuntimeContractFromCode,
@@ -681,10 +741,16 @@ import {
 const EMPTY_DRAFT_CODE = ''
 const createDefaultRunConfig = () => ({
   market_category: 'Crypto',
+  asset_id: 0,
   exchange_id: 'binance',
   symbol: 'BTC/USDT',
   timeframe: '1m',
   market_type: 'swap',
+  instrument_id: '',
+  product_type: 'crypto',
+  api_family: 'swap',
+  underlying_market: '',
+  underlying_symbol: '',
   trade_direction: 'long',
   initial_capital: 10000,
   leverage: 5
@@ -694,10 +760,12 @@ export default {
   name: 'StrategyIde',
   components: {
     StrategyEditor,
+    QuantCatIcon,
     FactorLibraryModal,
     UniverseLibraryModal,
     ExecutorStrategies,
-    IndicatorMarketPicker
+    IndicatorMarketPicker,
+    AddWatchlistModal
   },
   data () {
     return {
@@ -735,12 +803,13 @@ export default {
       scriptVersionLoading: false,
       scriptVersions: [],
       scriptVersionPreview: null,
+      previewingScriptVersionId: null,
       restoringScriptVersionId: null,
       showFactorLibrary: false,
       showUniverseLibrary: false,
       showRobotBuilder: false,
       strategyMarketVisible: false,
-      aiPanelExpanded: true,
+      aiPanelExpanded: false,
       aiWorkspaceLoading: false,
       aiWorkspaceLoadToken: 0,
       aiThread: null,
@@ -763,16 +832,24 @@ export default {
       runConfig: createDefaultRunConfig(),
       strategySymbolOptions: [],
       strategyWatchlistOptions: [],
+      strategyWatchlistRows: [],
       strategySymbolLoading: false,
       strategyWatchlistLoading: false,
-      strategySymbolSearchTimer: null,
-      lastSavedSnapshot: ''
+      strategyAvailableMarketTypes: ['swap'],
+      strategyProductContexts: [],
+      strategyAddMarketKeys: [],
+      showStrategyAddWatchlist: false,
+      lastSavedSnapshot: '',
+      strategyOnboardingDismissed: false
     }
   },
   computed: {
     ...mapState({
       navTheme: state => state.app.theme
     }),
+    marketplaceEnabled () {
+      return this.$store.state.features.config.marketplace_enabled !== false
+    },
     isDarkTheme () {
       const body = typeof document !== 'undefined' ? document.body : null
       return this.navTheme === 'dark' ||
@@ -809,6 +886,23 @@ export default {
       if (Array.isArray(metaSchema.params) && metaSchema.params.length) return metaSchema
       return direct
     },
+    displayedAiMessages () {
+      const messages = Array.isArray(this.aiMessages) ? this.aiMessages : []
+      let latestAppliedCandidateIndex = -1
+      messages.forEach((item, index) => {
+        if (item && item.role !== 'user' && item.message_type === 'candidate' && item.change_status === 'applied') {
+          latestAppliedCandidateIndex = index
+        }
+      })
+      return messages.filter((item, index) => {
+        if (!item || item.role === 'user' || item.message_type !== 'candidate' || item.change_status !== 'applied') return true
+        return index === latestAppliedCandidateIndex
+      })
+    },
+    scriptVersionPreviewLines () {
+      const code = this.scriptVersionPreview && this.scriptVersionPreview.code
+      return String(code || '').replace(/\r\n/g, '\n').split('\n')
+    },
     allScriptOptions () {
       return (this.scriptSources || []).map(item => {
         const id = this.getScriptSourceId(item)
@@ -821,6 +915,14 @@ export default {
     },
     scriptOptions () {
       return this.allScriptOptions.filter(item => item.asset_type === this.currentAssetType)
+    },
+    showStrategyOnboarding () {
+      return !this.loadingScripts &&
+        !this.strategyOnboardingDismissed &&
+        !this.currentSourceId &&
+        !this.scriptCodeHidden &&
+        this.scriptOptions.length === 0 &&
+        !String(this.scriptCode || '').trim()
     },
     selectedScriptLabel () {
       const selected = this.scriptOptions.find(item => String(item.id) === String(this.selectedScriptId || ''))
@@ -1049,7 +1151,6 @@ export default {
     }
   },
   beforeDestroy () {
-    if (this.strategySymbolSearchTimer) clearTimeout(this.strategySymbolSearchTimer)
     if (this._saveShortcut) {
       window.removeEventListener('keydown', this._saveShortcut, true)
       this._saveShortcut = null
@@ -1087,8 +1188,30 @@ export default {
       }
     },
     async initializeStrategyBuilderOptions () {
-      await this.loadStrategyWatchlistOptions()
+      await Promise.all([
+        this.loadStrategyWatchlistOptions(),
+        this.loadStrategyAddMarkets()
+      ])
       this.ensureCurrentSymbolOption()
+      await this.refreshStrategySymbolCapabilities()
+    },
+    async loadStrategyAddMarkets () {
+      if (this.strategyAddMarketKeys.length) return
+      const options = await loadEnabledMarketOptions({ includeFeatures: ['research'] })
+      this.strategyAddMarketKeys = options.map(item => item.value)
+    },
+    async openStrategyWatchlistModal () {
+      await this.loadStrategyAddMarkets()
+      this.showStrategyAddWatchlist = true
+    },
+    normalizeStrategySymbolOptions (rows, isWatchlist = false) {
+      return groupWatchlistAssets(Array.isArray(rows) ? rows : []).map(group => {
+        const marketTypes = [...new Set(group.items.flatMap(item => {
+          if (Array.isArray(item.market_types)) return item.market_types
+          return item.market_type || item.marketType ? [item.market_type || item.marketType] : []
+        }))]
+        return this.normalizeStrategySymbolOption({ ...group.item, market_types: marketTypes }, isWatchlist)
+      }).filter(Boolean)
     },
     async loadStrategyWatchlistOptions () {
       if (this.strategyWatchlistLoading) return
@@ -1098,9 +1221,8 @@ export default {
         const res = await getWatchlist()
         const data = res && res.data
         const list = Array.isArray(data) ? data : ((data && data.watchlist) || [])
-        this.strategyWatchlistOptions = list
-          .map(item => this.normalizeStrategySymbolOption(item, true))
-          .filter(Boolean)
+        this.strategyWatchlistRows = list
+        this.strategyWatchlistOptions = this.normalizeStrategySymbolOptions(list, true)
         this.strategySymbolOptions = [...this.strategyWatchlistOptions]
         this.ensureCurrentSymbolOption()
       } catch (_) {
@@ -1115,18 +1237,24 @@ export default {
       const symbol = String(this.runConfig.symbol || '').trim().toUpperCase()
       if (!symbol) return
       const exists = this.strategySymbolOptions.some(item => (
-        item.symbol === symbol &&
+        (Number(this.runConfig.asset_id || 0) > 0
+          ? item.asset_id === Number(this.runConfig.asset_id)
+          : item.symbol === symbol) &&
         item.market === this.runConfig.market_category &&
-        (item.market !== 'Crypto' || item.market_type === this.runConfig.market_type) &&
-        (!this.strategyRuntimeContract.hasExchange || !item.exchange_id || item.exchange_id === this.runConfig.exchange_id)
+        (item.market !== 'Crypto' || !item.market_types.length || item.market_types.includes(this.runConfig.market_type))
       ))
       if (!exists) {
         const current = this.normalizeStrategySymbolOption({
           market: this.runConfig.market_category,
+          asset_id: this.runConfig.asset_id,
           symbol,
           exchange_id: this.runConfig.exchange_id,
           market_type: this.runConfig.market_type,
-          instrument_id: this.runConfig.instrument_id
+          instrument_id: this.runConfig.instrument_id,
+          product_type: this.runConfig.product_type,
+          api_family: this.runConfig.api_family,
+          underlying_market: this.runConfig.underlying_market,
+          underlying_symbol: this.runConfig.underlying_symbol
         })
         if (current) this.strategySymbolOptions = [current, ...this.strategySymbolOptions]
       }
@@ -1135,63 +1263,61 @@ export default {
       const symbol = String((item && (item.symbol || item.code || item.value)) || '').trim().toUpperCase()
       if (!symbol) return null
       const market = String((item && (item.market || item.category)) || 'Crypto')
-      const exchangeId = String((item && (item.exchange_id || item.exchangeId)) || '')
-      const marketType = market === 'Crypto'
-        ? normalizeMarketType(item && (item.market_type || item.marketType), market)
-        : 'spot'
+      const assetId = Number((item && (item.asset_id || item.assetId)) || 0)
+      const marketTypes = Array.isArray(item && item.market_types)
+        ? item.market_types.map(value => normalizeMarketType(value, market))
+        : (item && (item.market_type || item.marketType)
+            ? [normalizeMarketType(item.market_type || item.marketType, market)]
+            : [])
+      const marketType = market === 'Crypto' ? (marketTypes[0] || 'spot') : 'spot'
       const instrumentId = String((item && (item.instrument_id || item.instrumentId)) || '')
+      const productType = String((item && (item.product_type || item.productType)) || (market === 'Crypto' ? 'crypto' : 'equity')).toLowerCase()
+      const apiFamily = String((item && (item.api_family || item.apiFamily)) || marketType).toLowerCase()
       const name = String((item && (item.name || item.display_name)) || '').trim()
       return {
-        value: [market, exchangeId, marketType, instrumentId, symbol].join('|'),
+        value: assetId > 0 ? `asset:${assetId}` : [market, symbol, productType].join('|'),
         label: [symbol, name, market].filter(Boolean).join(' · '),
+        name,
+        context_label: watchlistContextLabel({
+          ...item,
+          name,
+          symbol,
+          product_type: productType,
+          market_types: marketTypes
+        }, key => this.$t(key)),
+        asset_id: assetId,
         market,
         symbol,
-        exchange_id: exchangeId,
         market_type: marketType,
+        market_types: marketTypes,
         instrument_id: instrumentId,
+        product_type: productType,
+        api_family: apiFamily,
+        underlying_market: String((item && (item.underlying_market || item.underlyingMarket)) || ''),
+        underlying_symbol: String((item && (item.underlying_symbol || item.underlyingSymbol)) || ''),
         is_watchlist: isWatchlist
       }
     },
-    searchStrategySymbols (keyword) {
-      if (this.strategySymbolSearchTimer) clearTimeout(this.strategySymbolSearchTimer)
-      this.strategySymbolSearchTimer = setTimeout(() => this.loadStrategySymbols(keyword), 280)
-    },
-    async loadStrategySymbols (keyword) {
-      const term = String(keyword || '').trim()
-      if (!term) {
-        this.strategySymbolOptions = [...this.strategyWatchlistOptions]
-        this.ensureCurrentSymbolOption()
-        return
-      }
-      this.strategySymbolLoading = true
-      try {
-        const res = await searchSymbols({
-          keyword: term,
-          limit: 20
-        })
-        const data = res && res.data
-        const list = Array.isArray(data) ? data : ((data && (data.results || data.symbols || data.items)) || [])
-        this.strategySymbolOptions = list.map(this.normalizeStrategySymbolOption).filter(Boolean)
-        this.ensureCurrentSymbolOption()
-      } catch (_) {
-        this.strategySymbolOptions = []
-        this.ensureCurrentSymbolOption()
-      } finally {
-        this.strategySymbolLoading = false
-      }
-    },
-    handleRuntimeSymbolChange (value) {
+    async handleRuntimeSymbolChange (value) {
       if (!this.strategyRuntimeContract.hasInstrument) return
       const selected = this.strategySymbolOptions.find(option => option.value === value)
       if (!selected) return
       const patch = {
+        asset_id: selected.asset_id,
         market_category: selected.market,
         symbol: selected.symbol,
-        instrument_id: selected.instrument_id || ''
+        instrument_id: selected.instrument_id || '',
+        product_type: selected.product_type || '',
+        api_family: selected.api_family || '',
+        underlying_market: selected.underlying_market || '',
+        underlying_symbol: selected.underlying_symbol || ''
       }
       if (selected.market === 'Crypto') {
-        patch.market_type = selected.market_type || this.runConfig.market_type || 'spot'
-        patch.exchange_id = selected.exchange_id || this.runConfig.exchange_id || 'binance'
+        if (selected.market_types.length) this.strategyAvailableMarketTypes = [...selected.market_types]
+        const currentType = normalizeMarketType(this.runConfig.market_type, 'Crypto')
+        patch.market_type = selected.market_types.includes(currentType)
+          ? currentType
+          : (selected.market_types[0] || currentType)
       } else {
         patch.market_type = 'spot'
         patch.exchange_id = ''
@@ -1199,8 +1325,15 @@ export default {
         patch.leverage = 1
       }
       this.applyRuntimeConfigPatch(patch)
+      await this.refreshStrategySymbolCapabilities()
     },
-    handleRuntimeConfigChange ({ field, value } = {}) {
+    async handleStrategyWatchlistAdded (item) {
+      await this.loadStrategyWatchlistOptions()
+      const key = watchlistAssetKey(item)
+      const option = this.strategyWatchlistOptions.find(candidate => watchlistAssetKey(candidate) === key)
+      if (option) await this.handleRuntimeSymbolChange(option.value)
+    },
+    async handleRuntimeConfigChange ({ field, value } = {}) {
       const capabilityByField = {
         exchange_id: 'hasExchange',
         market_type: 'hasProduct',
@@ -1208,7 +1341,16 @@ export default {
         trade_direction: 'hasDirection'
       }
       if (!field || (capabilityByField[field] && !this.strategyRuntimeContract[capabilityByField[field]])) return
+      if (field === 'market_type' && !this.strategyAvailableMarketTypes.includes(normalizeMarketType(value, 'Crypto'))) return
+      const previousExchangeId = this.runConfig.exchange_id
       this.applyRuntimeConfigPatch({ [field]: value }, field)
+      if (['market_category', 'exchange_id', 'market_type'].includes(field)) {
+        const available = await this.refreshStrategySymbolCapabilities()
+        if (!available && field === 'exchange_id') {
+          this.applyRuntimeConfigPatch({ exchange_id: previousExchangeId }, 'exchange_id')
+          await this.refreshStrategySymbolCapabilities()
+        }
+      }
     },
     applyRuntimeConfigPatch (patch = {}, field = '') {
       const next = { ...this.runConfig, ...patch }
@@ -1218,19 +1360,78 @@ export default {
         next.exchange_id = next.market_category === 'Crypto' ? normalizeExchangeId(next.exchange_id || 'binance') : ''
       }
       if (field === 'exchange_id') next.exchange_id = normalizeExchangeId(patch[field])
-      if (field === 'market_type') next.market_type = normalizeMarketType(patch[field], next.market_category)
+      if (field === 'market_type') {
+        next.market_type = normalizeMarketType(patch[field], next.market_category)
+        const context = this.strategyProductContexts.find(item => normalizeMarketType(item.market_type, 'Crypto') === next.market_type)
+        if (context) Object.assign(next, this.strategyProductIdentity(context))
+      }
       if (next.market_category !== 'Crypto' || next.market_type === 'spot') {
         next.trade_direction = 'long'
         next.leverage = 1
       }
       this.runConfig = next
       this.ensureCurrentSymbolOption()
-      if (['market_category', 'exchange_id', 'market_type'].includes(field)) this.searchStrategySymbols('')
       if (!this.scriptCodeHidden && this.currentAssetType === 'script') {
         const updated = applyStrategyRuntimeConfigToCode(this.scriptCode, next)
         if (updated !== this.scriptCode) this.scriptCode = updated
       }
       this.scriptVerified = false
+    },
+    strategyProductIdentity (context = {}) {
+      return {
+        instrument_id: String(context.instrument_id || context.instrumentId || ''),
+        product_type: String(context.product_type || context.productType || 'crypto').toLowerCase(),
+        api_family: String(context.api_family || context.apiFamily || context.market_type || this.runConfig.market_type || 'spot').toLowerCase(),
+        underlying_market: String(context.underlying_market || context.underlyingMarket || ''),
+        underlying_symbol: String(context.underlying_symbol || context.underlyingSymbol || '')
+      }
+    },
+    async refreshStrategySymbolCapabilities () {
+      if (this.runConfig.market_category !== 'Crypto' || !this.runConfig.symbol) {
+        this.strategyAvailableMarketTypes = ['spot']
+        this.strategyProductContexts = []
+        return true
+      }
+      const assetId = Number(this.runConfig.asset_id || 0)
+      const symbol = String(this.runConfig.symbol)
+      const sourceOwnsExchange = Boolean(this.strategyRuntimeContract.hasExchange)
+      const exchangeId = sourceOwnsExchange ? String(this.runConfig.exchange_id || '') : ''
+      const currentType = normalizeMarketType(this.runConfig.market_type, 'Crypto')
+      try {
+        const res = await getSymbolCapabilities({
+          asset_id: assetId,
+          market: 'Crypto',
+          symbol,
+          exchange_id: exchangeId
+        })
+        if (
+          assetId !== Number(this.runConfig.asset_id || 0) ||
+          symbol !== String(this.runConfig.symbol) ||
+          sourceOwnsExchange !== Boolean(this.strategyRuntimeContract.hasExchange) ||
+          exchangeId !== (this.strategyRuntimeContract.hasExchange ? String(this.runConfig.exchange_id || '') : '')
+        ) return true
+        const data = (res && res.data) || {}
+        const marketTypes = [...new Set((data.market_types || []).map(value => normalizeMarketType(value, 'Crypto')))]
+        const contexts = Array.isArray(data.contexts) ? data.contexts : []
+        if (!marketTypes.length || !contexts.length) {
+          this.strategyAvailableMarketTypes = []
+          this.strategyProductContexts = []
+          return false
+        }
+        this.strategyAvailableMarketTypes = marketTypes
+        this.strategyProductContexts = contexts
+        const nextType = this.strategyAvailableMarketTypes.includes(currentType) ? currentType : this.strategyAvailableMarketTypes[0]
+        const context = contexts.find(item => normalizeMarketType(item.market_type, 'Crypto') === nextType)
+        this.applyRuntimeConfigPatch({
+          market_type: nextType,
+          ...(context ? this.strategyProductIdentity(context) : {})
+        })
+        return true
+      } catch (_) {
+        this.strategyAvailableMarketTypes = []
+        this.strategyProductContexts = []
+        return false
+      }
     },
     renderStrategyAiMessage (messageItem) {
       const legacyCandidateText = 'Candidate generated and validated against the current Strategy API V2 workspace contract.'
@@ -1276,10 +1477,17 @@ export default {
         this.$nextTick(() => {
           this.scrollStrategyAiConversation()
           const input = this.$refs.strategyAiPrompt && this.$refs.strategyAiPrompt.$el
-          const textarea = input && input.querySelector('textarea')
+          const textarea = input && (input.tagName === 'TEXTAREA' ? input : input.querySelector('textarea'))
           if (textarea) textarea.focus()
+          else if (this.$refs.strategyAiDialog) this.$refs.strategyAiDialog.focus()
         })
       }
+    },
+    closeStrategyAiPanel () {
+      this.aiPanelExpanded = false
+      this.$nextTick(() => {
+        if (this.$refs.strategyAiLauncher) this.$refs.strategyAiLauncher.focus()
+      })
     },
     resetStrategyAiWorkspace () {
       this.aiWorkspaceLoadToken += 1
@@ -1425,7 +1633,6 @@ export default {
           const autoApplied = await this.autoApplyStrategyAiCandidate()
           if (!autoApplied) this.$message.success(this.aiWorkspaceText.candidateReady)
         }
-        this.aiPanelExpanded = true
         this.$nextTick(this.scrollStrategyAiConversation)
       } catch (e) {
         const message = this.localizeStrategyAiError(e)
@@ -1558,10 +1765,13 @@ export default {
         return
       }
       if (this.isDraftRoute() || this.hasCopilotScriptDraft()) {
+        const routeAssetType = this.getRouteAssetType()
+        const hasRouteAssetSources = this.allScriptOptions.some(item => item.asset_type === routeAssetType)
         this.createNewDraft({
           openTemplate: this.shouldOpenTemplateFromRoute(),
           updateRoute: false,
-          assetType: this.getRouteAssetType()
+          assetType: routeAssetType,
+          showOnboarding: !hasRouteAssetSources && !this.hasCopilotScriptDraft()
         })
         this.applyCopilotScriptDraft()
         if (this.isLegacyAiDraftRoute() || this.hasRouteSourceId()) {
@@ -1578,7 +1788,7 @@ export default {
       } else if (firstId) {
         await this.openSource(firstId, { updateRoute: true })
       } else {
-        this.createNewDraft({ openTemplate: false })
+        this.createNewDraft({ openTemplate: false, showOnboarding: true })
       }
       this.applyIndicatorConvertRouteOnce()
     },
@@ -1743,8 +1953,8 @@ export default {
         ...inferredRunConfig
       }
       this.$nextTick(() => {
+        this.strategySymbolOptions = [...this.strategyWatchlistOptions]
         this.ensureCurrentSymbolOption()
-        this.searchStrategySymbols(this.runConfig.symbol)
       })
       const universeReference = this.extractUniverseReferenceFromCode(this.scriptCode)
       if (universeReference.id && !this.runConfig.universe_id) {
@@ -1758,8 +1968,9 @@ export default {
       this.editorKeySeed += 1
       this.scriptVerified = !!(metadata.lifecycle_verified || metadata.script_verified)
       this.lastSavedSnapshot = this.scriptSnapshot()
+      this.strategyOnboardingDismissed = true
     },
-    createNewDraft ({ openTemplate = false, updateRoute = true, assetType = this.currentAssetType } = {}) {
+    createNewDraft ({ openTemplate = false, updateRoute = true, assetType = this.currentAssetType, showOnboarding = false } = {}) {
       this.currentSource = null
       this.currentSourceId = null
       this.selectedScriptId = undefined
@@ -1778,6 +1989,7 @@ export default {
         universe_name: ''
       }
       this.lastSavedSnapshot = ''
+      this.strategyOnboardingDismissed = !showOnboarding
       this.editorKeySeed += 1
       if (updateRoute) this.writeDraftRoute({ openTemplate })
       if (openTemplate) {
@@ -1789,6 +2001,18 @@ export default {
         })
       }
     },
+    handleStrategyStarterSelected () {
+      this.strategyOnboardingDismissed = true
+    },
+    handleStrategyStartAi () {
+      this.strategyOnboardingDismissed = true
+      this.aiPanelExpanded = true
+      this.$nextTick(() => {
+        const input = this.$refs.strategyAiPrompt && this.$refs.strategyAiPrompt.$el
+        const textarea = input && (input.tagName === 'TEXTAREA' ? input : input.querySelector('textarea'))
+        if (textarea) textarea.focus()
+      })
+    },
     handleAssetTypeChange (assetType) {
       const target = assetType === 'portfolio_strategy' ? 'portfolio_strategy' : 'script'
       if (target === this.currentAssetType) return
@@ -1796,7 +2020,7 @@ export default {
         this.currentAssetType = target
         const first = this.allScriptOptions.find(item => item.asset_type === target)
         if (first) await this.openSource(first.id, { updateRoute: true })
-        else this.createNewDraft({ openTemplate: false, updateRoute: true, assetType: target })
+        else this.createNewDraft({ openTemplate: false, updateRoute: true, assetType: target, showOnboarding: true })
       }
       const shouldConfirm = this.currentSourceId
         ? this.hasUnsavedScriptChanges
@@ -2026,6 +2250,11 @@ export default {
         timeframe: codeTimeframe || cfg.timeframe || '1m',
         tick_interval_sec: 10,
         market_type: marketType,
+        instrument_id: String(cfg.instrument_id || ''),
+        product_type: String(cfg.product_type || (marketCategory === 'Crypto' ? 'crypto' : 'equity')).toLowerCase(),
+        api_family: String(cfg.api_family || marketType).toLowerCase(),
+        underlying_market: String(cfg.underlying_market || ''),
+        underlying_symbol: String(cfg.underlying_symbol || ''),
         trade_direction: tradeDirection,
         initial_capital: investmentAmount,
         investment_amount: investmentAmount,
@@ -2443,16 +2672,29 @@ export default {
         this.$message.info(this.text.versionHiddenBlocked)
         return
       }
+      this.previewingScriptVersionId = item.id
       try {
         const res = await getScriptSourceVersion(item.id)
+        if (this.previewingScriptVersionId !== item.id) return
         if (res && res.code === 1) {
           this.scriptVersionPreview = res.data || null
         } else {
           this.$message.error((res && res.msg) || this.text.versionLoadFailed)
         }
       } catch (e) {
+        if (this.previewingScriptVersionId !== item.id) return
         this.$message.error(e.backendMessage || e.message || this.text.versionLoadFailed)
+      } finally {
+        if (this.previewingScriptVersionId === item.id) this.previewingScriptVersionId = null
       }
+    },
+    closeScriptVersionPreview () {
+      this.scriptVersionPreview = null
+    },
+    closeVersionDrawer () {
+      this.showVersionDrawer = false
+      this.previewingScriptVersionId = null
+      this.closeScriptVersionPreview()
     },
     confirmRestoreScriptVersion (item) {
       if (!item || !item.id) return
@@ -2583,7 +2825,7 @@ export default {
         '- Fundamental factors are point-in-time and portfolio-oriented; never invent fundamental values or backfill future observations.',
         '- Use order, order_value, order_target, order_target_value, and order_target_percent. Prevent duplicate intents on the same bar.',
         '- Declare tunable strategy knobs with # @param and read matching context.params defaults only inside handlers or callbacks, never inside initialize(context).',
-        '- For risk-managed entries, attach native protection using stop_loss_pct, take_profit_pct, trailing_stop_pct, trailing_activation_pct, or time_limit_seconds. Spot strategies may also call set_default_protection inside an executable handler before entry; Crypto swaps require direct protection on every entry leg. Ratios use decimals: 0.03 means 3%. Signal exits alone do not implement native protection.',
+        '- For risk-managed entries, attach native Protection V2 using stop_loss_pct or stop_loss_price, take_profit_pct or take_profit_price, trailing_stop_pct or trailing_stop_points, trailing_activation_pct or trailing_activation_points, and time_limit_seconds. Use exit_fraction for a shared partial-exit ratio, or stop_loss_exit_fraction, take_profit_exit_fraction, trailing_exit_fraction, and time_limit_exit_fraction for trigger-specific ratios. Fractions use decimals in (0, 1]: 0.4 exits 40% and keeps the remainder protected by the other active rules. Spot strategies may also call set_default_protection inside an executable handler before entry; Crypto swaps require direct protection on every entry leg. Ratios use decimals: 0.03 means 3%. Signal exits alone do not implement native protection.',
         '- Remove display-only parameters such as colors, visibility toggles, marker offsets, line extension, and plot layout.',
         '- Do not generate grid, DCA, or martingale logic unless the user explicitly requests a Strategy API V2 robot.',
         '',
@@ -2765,12 +3007,49 @@ export default {
 
 <style lang="less" scoped>
 .strategy-ide-shell {
+  --strategy-radius-icon: 4px;
+  --strategy-radius-control: 6px;
+  --strategy-radius-panel: 8px;
+  --strategy-font-caption: 10px;
+  --strategy-font-meta: 11px;
+  --strategy-font-body: 12px;
+  --strategy-font-title: 13px;
+  --strategy-text-primary: #202633;
+  --strategy-text-secondary: #596579;
+  --strategy-text-muted: #8490a2;
+  --strategy-surface: #ffffff;
+  --strategy-surface-raised: #f7f8fa;
+  --strategy-surface-control: #ffffff;
+  --strategy-border: #e3e7ec;
   box-sizing: border-box;
   height: calc(100vh - 64px);
-  padding: 10px;
+  padding: 0;
   color: #252a34;
   background: #f4f5f7;
   overflow: hidden;
+}
+
+.strategy-ide-shell.qd-page-frame {
+  --qd-page-gutter: 0px;
+  padding: 0 !important;
+}
+
+.strategy-ide-shell.theme-dark {
+  --ide-bg: #080808;
+  --ide-surface: #111111;
+  --ide-surface-raised: #171717;
+  --ide-control: #1b1b1b;
+  --ide-control-hover: #222222;
+  --ide-border: #2a2a2a;
+  --ide-text: rgba(255, 255, 255, 0.9);
+  --ide-text-muted: rgba(255, 255, 255, 0.58);
+  --strategy-text-primary: rgba(255, 255, 255, 0.9);
+  --strategy-text-secondary: rgba(255, 255, 255, 0.66);
+  --strategy-text-muted: rgba(255, 255, 255, 0.44);
+  --strategy-surface: #111111;
+  --strategy-surface-raised: #171717;
+  --strategy-surface-control: #1b1b1b;
+  --strategy-border: #2a2a2a;
 }
 
 .adapted-backtest-alert {
@@ -2789,8 +3068,8 @@ export default {
   height: auto;
   flex: 1;
   min-height: 0;
-  border: 1px solid #e1e4e8;
-  border-radius: 10px;
+  border: 0;
+  border-radius: 0;
   background: #fff;
   overflow: hidden;
 }
@@ -2804,6 +3083,7 @@ export default {
 
 .script-panel ::v-deep .editor-top-toolbar {
   flex: 0 0 auto;
+  margin-bottom: 0;
 }
 
 .script-panel ::v-deep .editor-layout {
@@ -2813,12 +3093,12 @@ export default {
 }
 
 .script-panel ::v-deep .editor-layout--split {
-  grid-template-columns: minmax(280px, 18%) minmax(520px, 1fr) minmax(340px, 29%);
+  grid-template-columns: minmax(260px, 20%) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
 
 .script-panel ::v-deep .editor-layout--split.editor-layout--split-no-params {
-  grid-template-columns: minmax(520px, 1fr) minmax(340px, 29%);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .script-panel ::v-deep .editor-layout--split-no-params .code-col {
@@ -2859,12 +3139,13 @@ export default {
 }
 
 .ide-toolbar {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: 10px;
+  padding: 8px 10px;
   border-bottom: 1px solid #e1e4e8;
   background: #f9fafb;
 }
@@ -2873,16 +3154,22 @@ export default {
 .toolbar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
 .toolbar-left {
   flex: 1 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+
+.toolbar-left::-webkit-scrollbar { display: none; }
 
 .toolbar-right {
   flex: 0 0 auto;
+  padding-left: 8px;
+  border-left: 1px solid #e5e7eb;
 }
 
 .strategy-workspace-switcher {
@@ -2901,7 +3188,7 @@ export default {
 
 .strategy-workspace-copy {
   display: flex;
-  width: 150px;
+  width: 132px;
   min-width: 0;
   flex-direction: column;
   line-height: 1.25;
@@ -2945,7 +3232,7 @@ export default {
 }
 
 .script-select {
-  width: 280px;
+  width: clamp(210px, 18vw, 280px);
 }
 
 .ide-icon-btn {
@@ -2980,8 +3267,8 @@ export default {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid #e1e4e8;
-  border-radius: 9px;
+  border: 0;
+  border-radius: 0;
   background: #fff;
 }
 
@@ -3241,16 +3528,38 @@ export default {
 
 .theme-dark {
   color: rgba(255, 255, 255, 0.82);
-  background: #101010;
+  background: var(--ide-bg, #080808);
 
   .script-panel {
-    border-color: #2c2c2c;
-    background: #171717;
+    border-color: var(--ide-border, #2a2a2a);
+    background: var(--ide-surface, #111111);
   }
 
   .ide-toolbar {
-    border-bottom-color: #2c2c2c;
-    background: #1b1b1b;
+    border-bottom-color: var(--ide-border, #2a2a2a);
+    background: var(--ide-surface, #111111);
+  }
+
+  .toolbar-right {
+    border-left-color: var(--ide-border, #2a2a2a);
+  }
+
+  .ide-toolbar ::v-deep .ant-btn:not(.ant-btn-primary),
+  .ide-toolbar ::v-deep .ant-select-selection,
+  .strategy-source-dropdown-trigger {
+    border-color: var(--ide-border, #2a2a2a) !important;
+    color: rgba(255, 255, 255, 0.74) !important;
+    background: var(--ide-control, #1b1b1b) !important;
+    box-shadow: none !important;
+  }
+
+  .ide-toolbar ::v-deep .ant-btn:not(.ant-btn-primary):hover,
+  .ide-toolbar ::v-deep .ant-btn:not(.ant-btn-primary):focus,
+  .strategy-source-dropdown-trigger:hover,
+  .strategy-source-dropdown-trigger:focus {
+    border-color: rgba(255, 255, 255, 0.24) !important;
+    color: var(--ide-text, rgba(255, 255, 255, 0.9)) !important;
+    background: var(--ide-control-hover, #222222) !important;
   }
 
   .script-select-label {
@@ -3272,7 +3581,7 @@ export default {
   .strategy-workspace-switcher /deep/ .ant-radio-button-wrapper {
     border-color: rgba(255, 255, 255, 0.12);
     color: rgba(255, 255, 255, 0.68);
-    background: #202020;
+    background: var(--ide-control, #1b1b1b);
   }
 
   .strategy-workspace-switcher /deep/ .ant-radio-button-wrapper-checked {
@@ -3293,13 +3602,17 @@ export default {
 
   .strategy-ai-workspace,
   .strategy-ai-composer {
-    border-color: #303030;
-    background: #191919;
+    border-color: var(--ide-border, #2a2a2a);
+    background: var(--ide-surface, #111111);
+  }
+
+  .script-panel ::v-deep .strategy-ai-workspace-host--primary {
+    border-color: var(--ide-border, #2a2a2a);
   }
 
   .strategy-ai-header {
-    border-bottom-color: #303030;
-    background: #202020;
+    border-bottom-color: var(--ide-border, #2a2a2a);
+    background: var(--ide-surface-raised, #171717);
   }
 
   .strategy-ai-header__title strong,
@@ -3308,19 +3621,25 @@ export default {
   }
 
   .strategy-ai-conversation {
-    border-color: #2b2b2b;
-    background: #131313;
+    border-color: var(--ide-border, #2a2a2a);
+    background: var(--ide-bg, #080808);
   }
 
   .strategy-ai-message__content {
-    color: rgba(255, 255, 255, 0.76);
-    background: #242424;
+    color: rgba(255, 255, 255, 0.78);
+    background: var(--ide-surface-raised, #171717);
   }
 
   .strategy-ai-message--user .strategy-ai-message__content {
-    border-color: rgba(82, 196, 26, 0.28);
-    color: #d9f7be;
-    background: rgba(82, 196, 26, 0.12);
+    border-color: color-mix(in srgb, var(--primary-color, #ff5b21) 34%, transparent);
+    color: rgba(255, 255, 255, 0.84);
+    background: color-mix(in srgb, var(--primary-color, #ff5b21) 10%, #111111);
+  }
+
+  .strategy-ai-candidate {
+    border-color: color-mix(in srgb, var(--primary-color, #ff5b21) 34%, transparent);
+    color: color-mix(in srgb, var(--primary-color, #ff5b21) 72%, white);
+    background: #171717;
   }
 
   .strategy-ai-message__badge--error {
@@ -3337,9 +3656,404 @@ export default {
   .strategy-ai-quick-prompts button {
     border-color: rgba(255, 255, 255, 0.13);
     color: rgba(255, 255, 255, 0.62);
-    background: #1f1f1f;
+    background: var(--ide-control, #1b1b1b);
   }
 
+  .script-panel ::v-deep .CodeMirror .cm-comment {
+    color: #8b8b8b !important;
+  }
+
+  .strategy-ai-contract-badge,
+  .strategy-ai-message__badge {
+    color: color-mix(in srgb, var(--primary-color, #ff5b21) 74%, white);
+    background: color-mix(in srgb, var(--primary-color, #ff5b21) 14%, transparent);
+  }
+
+  .strategy-ai-memory-badge {
+    color: rgba(255, 255, 255, 0.68);
+    background: rgba(255, 255, 255, 0.07);
+  }
+
+}
+
+/* Strategy workspace density and hierarchy */
+.ide-toolbar {
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom-color: var(--strategy-border);
+  background: var(--strategy-surface);
+  font-size: var(--strategy-font-body);
+}
+
+.toolbar-left,
+.toolbar-right {
+  gap: 4px;
+}
+
+.toolbar-right {
+  padding-left: 8px;
+  border-left-color: var(--strategy-border);
+}
+
+.strategy-workspace-switcher {
+  gap: 6px;
+  padding-right: 8px;
+  border-right-color: var(--strategy-border);
+}
+
+.strategy-workspace-copy {
+  width: 126px;
+}
+
+.strategy-workspace-copy strong {
+  color: var(--strategy-text-primary);
+  font-size: var(--strategy-font-body);
+  font-weight: 600;
+}
+
+.strategy-workspace-copy span {
+  margin-top: 2px;
+  color: var(--strategy-text-muted);
+  font-size: var(--strategy-font-caption);
+}
+
+.strategy-workspace-switcher /deep/ .ant-radio-group {
+  border-radius: var(--strategy-radius-control);
+}
+
+.strategy-workspace-switcher /deep/ .ant-radio-button-wrapper {
+  height: 36px;
+  padding: 0 12px;
+  font-size: var(--strategy-font-body);
+  font-weight: 500;
+  line-height: 34px;
+}
+
+.strategy-source-dropdown-trigger {
+  height: 36px !important;
+  border-radius: var(--strategy-radius-control) !important;
+  font-size: var(--strategy-font-body);
+}
+
+.ide-icon-btn {
+  border-radius: var(--strategy-radius-icon) !important;
+}
+
+.script-save-button,
+.script-live-button,
+.script-backtest-button,
+.indicator-convert-button,
+.robot-template-button,
+.factor-library-button,
+.universe-library-button {
+  border-radius: var(--strategy-radius-control) !important;
+  font-size: var(--strategy-font-body);
+  font-weight: 500;
+}
+
+.script-panel ::v-deep .section-header,
+.strategy-ai-header {
+  box-sizing: border-box;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-bottom-color: var(--strategy-border);
+  background: var(--strategy-surface-raised);
+}
+
+.script-panel ::v-deep .section-actions,
+.strategy-ai-header__title,
+.strategy-ai-header__actions {
+  gap: 6px;
+}
+
+.script-panel ::v-deep .section-title,
+.strategy-ai-header__title strong {
+  color: var(--strategy-text-primary);
+  font-size: var(--strategy-font-title);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.script-panel ::v-deep .section-title .anticon {
+  margin-right: 6px;
+}
+
+.script-panel ::v-deep .current-template-tag,
+.script-panel ::v-deep .verification-status,
+.strategy-ai-contract-badge,
+.strategy-ai-memory-badge,
+.strategy-ai-message__badge {
+  border-radius: var(--strategy-radius-icon) !important;
+  font-size: var(--strategy-font-caption);
+  font-weight: 500;
+}
+
+.script-panel ::v-deep .verify-btn,
+.script-panel ::v-deep .developer-guide-link,
+.strategy-ai-header__actions ::v-deep .ant-btn-sm {
+  box-sizing: border-box;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: var(--strategy-radius-control);
+  font-size: var(--strategy-font-body);
+  font-weight: 500;
+  line-height: 26px;
+}
+
+.script-panel ::v-deep .developer-guide-link {
+  border: 1px solid var(--strategy-border);
+  color: var(--strategy-text-secondary);
+  background: var(--strategy-surface-control);
+  text-decoration: none;
+}
+
+.script-panel ::v-deep .developer-guide-link:hover,
+.script-panel ::v-deep .developer-guide-link:focus {
+  border-color: color-mix(in srgb, var(--primary-color, #ff5b21) 42%, var(--strategy-border));
+  color: var(--primary-color, #ff5b21);
+}
+
+.strategy-ai-header__title {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.strategy-ai-contract-badge,
+.strategy-ai-memory-badge {
+  flex: 0 0 auto;
+  height: 20px;
+  padding: 2px 6px;
+  line-height: 14px;
+}
+
+.strategy-ai-memory-badge {
+  overflow: hidden;
+  color: var(--strategy-text-muted);
+  background: color-mix(in srgb, var(--strategy-text-primary) 7%, transparent);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strategy-ai-body {
+  gap: 8px;
+  padding: 8px;
+}
+
+.strategy-ai-conversation {
+  padding: 10px;
+  border-color: var(--strategy-border);
+  border-radius: var(--strategy-radius-panel);
+  background: color-mix(in srgb, var(--strategy-surface) 92%, var(--strategy-surface-raised));
+}
+
+.strategy-ai-message {
+  max-width: 94%;
+  margin-bottom: 12px;
+}
+
+.strategy-ai-message__role {
+  margin: 0 2px 4px;
+  color: var(--strategy-text-muted);
+  font-size: var(--strategy-font-caption);
+}
+
+.strategy-ai-message__content,
+.strategy-ai-message--user .strategy-ai-message__content {
+  padding: 9px 10px;
+  border-radius: var(--strategy-radius-control);
+  color: var(--strategy-text-secondary);
+  font-size: var(--strategy-font-body);
+  line-height: 1.55;
+}
+
+.strategy-ai-message--user .strategy-ai-message__content {
+  border-color: color-mix(in srgb, var(--primary-color, #ff5b21) 30%, transparent);
+  background: color-mix(in srgb, var(--primary-color, #ff5b21) 7%, var(--strategy-surface));
+}
+
+.strategy-ai-message__content ::v-deep h3,
+.strategy-ai-message__content ::v-deep h4,
+.strategy-ai-message__content ::v-deep h5 {
+  margin: 12px 0 6px;
+  font-size: var(--strategy-font-body);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.strategy-ai-message__content ::v-deep code {
+  border-radius: var(--strategy-radius-icon);
+  font-size: var(--strategy-font-meta);
+}
+
+.strategy-ai-composer {
+  padding: 8px;
+  border-color: var(--strategy-border);
+  border-radius: var(--strategy-radius-panel);
+  background: var(--strategy-surface);
+}
+
+.strategy-ai-composer ::v-deep textarea.ant-input {
+  min-height: 72px;
+  border-radius: var(--strategy-radius-control);
+  font-size: var(--strategy-font-body);
+}
+
+.strategy-ai-composer__footer {
+  margin-top: 6px;
+  font-size: var(--strategy-font-caption);
+}
+
+.strategy-ai-send {
+  height: 32px;
+  min-width: 88px;
+  border-radius: var(--strategy-radius-control);
+  font-size: var(--strategy-font-body);
+  font-weight: 500;
+}
+
+.script-panel ::v-deep .runtime-setup {
+  padding: 12px;
+  border-bottom-color: var(--strategy-border);
+  background: var(--strategy-surface);
+}
+
+.script-panel ::v-deep .runtime-setup__head {
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.script-panel ::v-deep .runtime-setup__head strong,
+.script-panel ::v-deep .params-toolbar .panel-intro__title {
+  min-height: 22px;
+  color: var(--strategy-text-primary);
+  font-family: inherit;
+  font-size: var(--strategy-font-title);
+  font-weight: 600;
+  line-height: 22px;
+  letter-spacing: normal;
+}
+
+.script-panel ::v-deep .runtime-market-badge {
+  min-height: 22px;
+  padding: 2px 7px;
+  border-radius: var(--strategy-radius-icon);
+  font-size: var(--strategy-font-caption);
+  font-weight: 500;
+}
+
+.script-panel ::v-deep .runtime-setup__grid {
+  gap: 12px 8px;
+}
+
+.script-panel ::v-deep .runtime-field {
+  gap: 4px;
+}
+
+.script-panel ::v-deep .runtime-field > span,
+.script-panel ::v-deep .param-item__label {
+  color: var(--strategy-text-secondary);
+  font-family: inherit;
+  font-size: var(--strategy-font-body);
+  font-weight: 500;
+  line-height: 18px;
+  letter-spacing: normal;
+}
+
+.script-panel ::v-deep .runtime-field .ant-select-selection,
+.script-panel ::v-deep .runtime-field .ant-select-selection--single,
+.script-panel ::v-deep .runtime-product-fixed {
+  height: 32px;
+  border-radius: var(--strategy-radius-control);
+}
+
+.script-panel ::v-deep .runtime-field .ant-select-selection__rendered,
+.script-panel ::v-deep .runtime-product-fixed {
+  line-height: 30px;
+}
+
+.script-panel ::v-deep .runtime-product-switch {
+  box-sizing: border-box;
+  height: 32px;
+  border-radius: var(--strategy-radius-control);
+}
+
+.script-panel ::v-deep .runtime-product-switch .ant-radio-button-wrapper {
+  height: 26px !important;
+  min-height: 26px !important;
+  border-radius: var(--strategy-radius-icon);
+  font-size: var(--strategy-font-body);
+  font-weight: 500;
+  line-height: 26px;
+}
+
+.script-panel ::v-deep .side-tabs--split .params-toolbar {
+  gap: 8px;
+  padding: 12px;
+  border-bottom-color: var(--strategy-border);
+  background: var(--strategy-surface-raised);
+}
+
+.script-panel ::v-deep .params-toolbar .panel-intro__desc,
+.script-panel ::v-deep .param-item__desc,
+.script-panel ::v-deep .param-item__type {
+  color: var(--strategy-text-muted);
+  font-family: inherit;
+  font-size: var(--strategy-font-meta);
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.script-panel ::v-deep .params-count-tag,
+.script-panel ::v-deep .params-live-tag {
+  border-radius: var(--strategy-radius-icon);
+  font-size: var(--strategy-font-caption);
+}
+
+.script-panel ::v-deep .side-tabs--split .param-list {
+  padding: 0 12px 12px;
+}
+
+.script-panel ::v-deep .side-tabs--split .param-item {
+  padding: 10px 0;
+  border-bottom-color: var(--strategy-border);
+}
+
+.script-panel ::v-deep .param-item__label-row {
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.script-panel ::v-deep .param-item .ant-input-number,
+.script-panel ::v-deep .param-item .ant-input,
+.script-panel ::v-deep .param-item .ant-select-selection {
+  height: 32px;
+  border-radius: var(--strategy-radius-control);
+  font-size: var(--strategy-font-body);
+}
+
+.script-panel ::v-deep .param-item .ant-input-number-input,
+.script-panel ::v-deep .param-item .ant-select-selection__rendered {
+  height: 30px;
+  line-height: 30px;
+}
+
+.script-panel ::v-deep .side-tabs--split .params-actions .ant-btn {
+  height: 32px;
+  border-radius: var(--strategy-radius-control);
+  font-size: var(--strategy-font-body);
+  font-weight: 500;
+}
+
+.script-panel ::v-deep .code-editor-container .CodeMirror {
+  font-family: "Fira Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.script-panel ::v-deep .code-editor-container .CodeMirror-linenumber {
+  font-size: var(--strategy-font-meta);
 }
 
 @media (max-width: 1180px) {
@@ -3360,12 +4074,12 @@ export default {
   }
 
   .script-panel ::v-deep .editor-layout--split {
-    grid-template-columns: minmax(250px, 27%) minmax(480px, 1fr);
-    grid-template-rows: minmax(420px, 1fr) minmax(320px, auto);
+    grid-template-columns: minmax(250px, 27%) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
   }
 
   .script-panel ::v-deep .editor-layout--split.editor-layout--split-no-params {
-    grid-template-columns: minmax(480px, 1fr) minmax(320px, 36%);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(420px, 1fr);
   }
 
@@ -3382,6 +4096,7 @@ export default {
   .script-panel ::v-deep .editor-layout--split .strategy-ai-workspace-host--primary {
     grid-column: 1 / 3;
     grid-row: 2;
+    border-top: 1px solid #e1e4e8;
   }
 
   .script-panel ::v-deep .editor-layout--split-no-params .code-col {
@@ -3392,6 +4107,7 @@ export default {
   .script-panel ::v-deep .editor-layout--split-no-params .strategy-ai-workspace-host--primary {
     grid-column: 2;
     grid-row: 1;
+    border-top: 0;
   }
 
   .strategy-ai-quick-prompts {
@@ -3422,6 +4138,7 @@ export default {
   .script-panel ::v-deep .editor-layout--split .strategy-ai-workspace-host--primary {
     grid-column: 1;
     min-height: 360px;
+    border-top: 1px solid #e1e4e8;
   }
 
   .script-panel ::v-deep .editor-layout--split .side-col { grid-row: 1; }
@@ -3429,6 +4146,101 @@ export default {
   .script-panel ::v-deep .editor-layout--split .strategy-ai-workspace-host--primary { grid-row: 3; }
   .script-panel ::v-deep .editor-layout--split-no-params .code-col { grid-row: 1; }
   .script-panel ::v-deep .editor-layout--split-no-params .strategy-ai-workspace-host--primary { grid-row: 2; }
+}
+
+.strategy-ide-shell .strategy-ai-header__title > .anticon { color: var(--ide-text-secondary, #7d899b); }
+.strategy-ide-shell .strategy-ai-empty > .anticon { font-size: 24px; color: var(--ide-text-muted, #7d899b); }
+.strategy-ide-shell .strategy-ai-empty strong { font-size: 14px; font-weight: 500; }
+.strategy-ide-shell .strategy-ai-empty > span { font-size: 12px; line-height: 1.65; }
+.strategy-ide-shell .strategy-ai-quick-prompts button {
+  font-size: 12px;
+  font-weight: 400;
+  border-radius: 6px;
+  border: 1px solid rgba(127, 127, 127, 0.28);
+  &:hover { border-color: rgba(127, 127, 127, 0.55); }
+}
+.strategy-ide-shell .strategy-ai-conversation,
+.strategy-ide-shell .strategy-ai-composer { border-radius: 6px; }
+.strategy-ide-shell .strategy-ai-composer ::v-deep textarea.ant-input {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+.strategy-ide-shell .strategy-ai-send { font-weight: 500; border-radius: 6px; }
+
+.strategy-ide-shell .strategy-ai-floating {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 100;
+  width: min(460px, calc(100vw - 32px));
+  height: min(680px, calc(100vh - 112px));
+  height: min(680px, calc(100dvh - 112px));
+  min-height: 0;
+  border: 1px solid var(--strategy-border, #dce3ec);
+  border-radius: 10px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+  .strategy-ai-header { cursor: default; flex: 0 0 auto; }
+  .strategy-ai-header__title { flex-wrap: wrap; }
+  .strategy-ai-header__actions { flex-shrink: 0; }
+  .strategy-ai-empty { gap: 16px; padding: 24px 8px; }
+  .strategy-ai-empty > .anticon { font-size: 28px; }
+  .strategy-ai-empty strong { font-size: 15px; line-height: 1.6; }
+  .strategy-ai-quick-prompts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 8px;
+  }
+  .strategy-ai-quick-prompts button {
+    min-height: 52px;
+    padding: 12px;
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .strategy-ai-close { color: inherit; background: transparent; border: 0; box-shadow: none; }
+}
+.strategy-ide-shell .strategy-ai-launcher {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid var(--primary-color, #3154e8);
+  border-radius: 21px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.05)), var(--primary-color, #3154e8);
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.14),
+    0 3px 0 color-mix(in srgb, var(--primary-color, #3154e8) 75%, #000),
+    0 8px 18px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  > .anticon { font-size: 18px; }
+  cursor: pointer;
+  &:hover { transform: translateY(-1px); }
+  &:active {
+    transform: translateY(2px);
+    box-shadow:
+      inset 0 1px 3px rgba(0, 0, 0, 0.16),
+      0 1px 0 color-mix(in srgb, var(--primary-color, #3154e8) 75%, #000),
+      0 3px 8px rgba(0, 0, 0, 0.16);
+  }
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+  &:focus-visible { outline: 2px solid var(--primary-color, #3154e8); outline-offset: 3px; }
+}
+@media (max-width: 480px) {
+  .strategy-ide-shell .strategy-ai-floating { right: 12px; bottom: 12px; width: calc(100vw - 24px); height: calc(100dvh - 88px); }
+  .strategy-ide-shell .strategy-ai-launcher { right: 16px; bottom: 16px; }
 }
 </style>
 
@@ -3493,11 +4305,11 @@ export default {
   justify-content: space-between;
   margin: 0 8px 8px;
   padding: 0 10px;
-  border: 1px solid rgba(82, 196, 26, 0.26);
+  border: 1px solid color-mix(in srgb, var(--primary-color, #ff5b21) 28%, transparent);
   border-radius: 6px;
   outline: none;
-  background: rgba(82, 196, 26, 0.08);
-  color: #389e0d;
+  background: color-mix(in srgb, var(--primary-color, #ff5b21) 8%, transparent);
+  color: var(--primary-color, #ff5b21);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -3510,8 +4322,8 @@ export default {
 
   &:hover,
   &:focus-visible {
-    border-color: rgba(82, 196, 26, 0.48);
-    background: rgba(82, 196, 26, 0.14);
+    border-color: color-mix(in srgb, var(--primary-color, #ff5b21) 52%, transparent);
+    background: color-mix(in srgb, var(--primary-color, #ff5b21) 14%, transparent);
   }
 }
 
@@ -3557,11 +4369,11 @@ export default {
   }
 
   &.active {
-    color: #389e0d;
+    color: var(--primary-color, #ff5b21);
     font-weight: 600;
 
     .anticon {
-      color: #52c41a;
+      color: var(--primary-color, #ff5b21);
     }
   }
 }
@@ -3569,8 +4381,8 @@ export default {
 .strategy-source-dropdown--dark {
   .ant-dropdown-menu,
   .strategy-source-overlay {
-    border-color: #363636;
-    background: #1f1f1f;
+    border-color: #2a2a2a;
+    background: #171717;
   }
 
   .strategy-source-overlay-hint,
@@ -3579,14 +4391,14 @@ export default {
   }
 
   .strategy-source-market-entry {
-    border-color: rgba(82, 196, 26, 0.28);
-    background: rgba(82, 196, 26, 0.1);
-    color: #73d13d;
+    border-color: color-mix(in srgb, var(--primary-color, #ff5b21) 32%, transparent);
+    background: color-mix(in srgb, var(--primary-color, #ff5b21) 10%, transparent);
+    color: color-mix(in srgb, var(--primary-color, #ff5b21) 78%, white);
 
     &:hover,
     &:focus-visible {
-      border-color: rgba(82, 196, 26, 0.52);
-      background: rgba(82, 196, 26, 0.17);
+      border-color: color-mix(in srgb, var(--primary-color, #ff5b21) 54%, transparent);
+      background: color-mix(in srgb, var(--primary-color, #ff5b21) 16%, transparent);
     }
   }
 
@@ -3598,7 +4410,7 @@ export default {
     }
 
     &.active {
-      color: #73d13d;
+      color: color-mix(in srgb, var(--primary-color, #ff5b21) 78%, white);
     }
   }
 }
@@ -3706,6 +4518,11 @@ export default {
 }
 
 .script-publish-modal {
+  .ant-modal {
+    top: 36px;
+    padding-bottom: 36px;
+  }
+
   .ant-modal-content {
     overflow: hidden;
     border-radius: 12px;
@@ -3718,6 +4535,8 @@ export default {
 
   .ant-modal-body {
     padding: 18px 24px 20px;
+    max-height: calc(100vh - 190px);
+    overflow-y: auto;
     background: #f6f7f9;
   }
 
@@ -3730,15 +4549,15 @@ export default {
   .publish-form {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 10px;
   }
 
   .publish-summary-card {
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 74px;
-    padding: 14px;
+    min-height: 62px;
+    padding: 11px 12px;
     border: 1px solid rgba(255, 77, 79, 0.22);
     border-radius: 10px;
     background: linear-gradient(135deg, rgba(255, 77, 79, 0.1) 0%, #fff 72%);
@@ -3936,7 +4755,7 @@ export default {
 
   .publish-section,
   .publish-option-card {
-    padding: 14px;
+    padding: 12px;
     border: 1px solid #e5e7eb;
     border-radius: 10px;
     background: #fff;
@@ -4021,17 +4840,21 @@ export default {
 }
 
 .indicator-convert-modal {
+  .ant-modal {
+    top: 12vh;
+  }
+
   .indicator-convert-box {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
 
   .indicator-convert-selector {
-    padding: 12px;
-    border: 1px solid rgba(239, 68, 68, 0.18);
+    padding: 0;
+    border: 0;
     border-radius: 8px;
-    background: rgba(239, 68, 68, 0.06);
+    background: transparent;
   }
 
   .field-label {
@@ -4050,10 +4873,10 @@ export default {
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 14px 16px;
-    border: 1px solid rgba(239, 68, 68, 0.18);
+    padding: 11px 12px;
+    border: 1px solid #e5e7eb;
     border-radius: 8px;
-    background: linear-gradient(135deg, rgba(239, 68, 68, 0.12), rgba(255, 255, 255, 0.96));
+    background: #fafafa;
   }
 
   .indicator-convert-current span {
@@ -4081,9 +4904,9 @@ export default {
     gap: 8px;
     align-items: flex-start;
     padding: 10px 12px;
-    border: 1px solid rgba(59, 130, 246, 0.16);
+    border: 1px solid #e5e7eb;
     border-radius: 6px;
-    background: rgba(59, 130, 246, 0.06);
+    background: #fafafa;
     color: #475569;
     font-size: 13px;
     line-height: 1.55;
@@ -4091,7 +4914,7 @@ export default {
 
   .indicator-convert-note .anticon {
     margin-top: 3px;
-    color: #2563eb;
+    color: var(--primary-color, #ff5b21);
   }
 }
 
@@ -4149,31 +4972,145 @@ export default {
 }
 
 .code-version-preview {
-  margin-top: 16px;
   border: 1px solid #e5e7eb;
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: hidden;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
 }
 
-.code-version-preview__head {
+.code-version-preview__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.code-version-preview__title .anticon {
+  color: var(--primary-color, #ff5b21);
+}
+
+.code-version-preview__meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: 16px;
+  min-height: 52px;
+  padding: 10px 14px;
   border-bottom: 1px solid #e5e7eb;
-  background: #f8fafc;
+  background: #f7f8fa;
+  color: #64748b;
+  font-size: 12px;
 }
 
-.code-version-preview pre {
-  max-height: 360px;
-  margin: 0;
-  padding: 12px;
+.code-version-preview__meta > div {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.code-version-preview__meta strong {
+  overflow: hidden;
+  color: #111827;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-version-preview__badge {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--primary-color, #ff5b21) 30%, #e5e7eb);
+  border-radius: 999px;
+  color: var(--primary-color, #ff5b21);
+  background: color-mix(in srgb, var(--primary-color, #ff5b21) 7%, #fff);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.code-version-preview__time {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.code-version-viewer {
+  max-height: calc(100vh - 260px);
+  min-height: 420px;
   overflow: auto;
-  background: #0f172a;
-  color: #e2e8f0;
-  font-size: 12px;
-  line-height: 1.6;
+  padding: 10px 0 14px;
+  background: #15171b;
+  color: #d8dee9;
+  font-size: 13px;
+  line-height: 1.65;
+  scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+  scrollbar-width: thin;
+  tab-size: 2;
+}
+
+.code-version-viewer::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.code-version-viewer::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.26);
+  background-clip: padding-box;
+}
+
+.code-version-viewer__line {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  min-height: 21px;
+}
+
+.code-version-viewer__line:hover {
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.code-version-viewer__number {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: 0 0 50px;
+  padding-right: 13px;
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.3);
+  background: #15171b;
+  text-align: right;
+  user-select: none;
+}
+
+.code-version-viewer code {
+  display: block;
+  padding: 0 18px;
+  color: inherit;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-weight: 400;
+  white-space: pre;
+}
+
+.script-version-preview-modal .ant-modal {
+  top: 44px;
+  padding-bottom: 44px;
+}
+
+.script-version-preview-modal .ant-modal-content {
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.24);
+}
+
+.script-version-preview-modal .ant-modal-header {
+  padding: 16px 20px;
+}
+
+.script-version-preview-modal .ant-modal-body {
+  padding: 14px;
+  background: #f3f4f6;
 }
 
 .code-version-hidden {
@@ -4206,12 +5143,12 @@ export default {
   .ant-modal-footer,
   .ant-drawer-content,
   .ant-drawer-header {
-    background: #181818;
-    border-color: rgba(255, 255, 255, 0.08);
+    background: #111111;
+    border-color: #2a2a2a;
   }
 
   .ant-modal-body {
-    background: #141414;
+    background: #111111;
   }
 
   .ant-modal-title,
@@ -4227,8 +5164,8 @@ export default {
 
   .publish-summary-card,
   .indicator-convert-current {
-    border-color: rgba(255, 77, 79, 0.32);
-    background: linear-gradient(135deg, rgba(255, 77, 79, 0.18) 0%, #1c1c1c 72%);
+    border-color: #2a2a2a;
+    background: #171717;
   }
 
   .publish-summary-name,
@@ -4246,6 +5183,12 @@ export default {
     color: rgba(255, 255, 255, 0.52);
   }
 
+  .publish-summary-tag {
+    border-color: color-mix(in srgb, var(--primary-color, #ff4d4f) 38%, #2a2a2a);
+    color: var(--primary-color, #ff4d4f);
+    background: color-mix(in srgb, var(--primary-color, #ff4d4f) 12%, #171717);
+  }
+
   .publish-note,
   .publish-backtest-gate,
   .publish-section,
@@ -4254,14 +5197,19 @@ export default {
   .indicator-convert-note,
   .code-version-item,
   .code-version-preview {
-    border-color: rgba(255, 255, 255, 0.1);
-    background: #1f1f1f;
+    border-color: #2a2a2a;
+    background: #171717;
+  }
+
+  .publish-note,
+  .indicator-convert-note {
+    color: rgba(255, 255, 255, 0.62);
   }
 
   .publish-backtest-gate {
-    &.is-checking { background: rgba(22, 119, 255, 0.12); }
-    &.is-passed { background: rgba(82, 196, 26, 0.12); }
-    &.is-required { background: rgba(250, 173, 20, 0.12); }
+    &.is-checking { border-color: rgba(255, 255, 255, 0.14); background: #171717; }
+    &.is-passed { border-color: rgba(82, 196, 26, 0.34); background: #171717; }
+    &.is-required { border-color: rgba(250, 173, 20, 0.38); background: #171717; }
 
     &__copy strong { color: rgba(255, 255, 255, 0.88); }
     &__copy span { color: rgba(255, 255, 255, 0.58); }
@@ -4269,12 +5217,114 @@ export default {
 
   .publish-option-card.active {
     border-color: var(--primary-color, #ff4d4f);
-    background: linear-gradient(135deg, rgba(255, 77, 79, 0.16) 0%, #1f1f1f 78%);
+    background: #171717;
+    box-shadow: inset 3px 0 0 var(--primary-color, #ff4d4f);
   }
 
-  .code-version-preview__head {
+  .publish-contract-preview {
+    border-color: #2a2a2a;
+    background: #171717;
+
+    &__grid span {
+      background: #1b1b1b;
+    }
+
+    &__grid small,
+    p { color: rgba(255, 255, 255, 0.52); }
+    &__grid b { color: rgba(255, 255, 255, 0.86); }
+  }
+
+  .publish-pricing-group .ant-radio-button-wrapper {
+    border-color: #2a2a2a;
+    color: rgba(255, 255, 255, 0.72);
+    background: #1b1b1b;
+  }
+
+  .publish-pricing-group .ant-radio-button-wrapper-checked {
+    border-color: var(--primary-color, #ff4d4f);
+    color: #fff;
+    background: var(--primary-color, #ff4d4f);
+    box-shadow: none;
+  }
+
+  .ant-input,
+  .ant-input-number,
+  .ant-input-number-input,
+  .ant-select-selection,
+  textarea.ant-input {
+    border-color: #2a2a2a;
+    color: rgba(255, 255, 255, 0.86);
+    background: #0c0c0c;
+  }
+
+  .code-version-preview__meta {
     border-color: rgba(255, 255, 255, 0.08);
     background: #141414;
+    color: rgba(255, 255, 255, 0.52);
+  }
+
+  .code-version-preview__meta strong {
+    color: rgba(255, 255, 255, 0.88);
+  }
+}
+
+.script-version-preview-modal--dark {
+  .ant-modal-content,
+  .ant-modal-header {
+    border-color: #2a2a2a;
+    background: #171717;
+  }
+
+  .ant-modal-title,
+  .ant-modal-close {
+    color: rgba(255, 255, 255, 0.86);
+  }
+
+  .code-version-preview {
+    border-color: #2a2a2a;
+    background: #171717;
+    box-shadow: 0 20px 64px rgba(0, 0, 0, 0.42);
+  }
+
+  .code-version-preview__meta {
+    border-color: rgba(255, 255, 255, 0.08);
+    background: #141414;
+    color: rgba(255, 255, 255, 0.52);
+  }
+
+  .code-version-preview__meta strong {
+    color: rgba(255, 255, 255, 0.88);
+  }
+
+  .code-version-preview__badge {
+    border-color: color-mix(in srgb, var(--primary-color, #ff5b21) 34%, #2a2a2a);
+    background: color-mix(in srgb, var(--primary-color, #ff5b21) 9%, #171717);
+  }
+
+  .ant-modal-body {
+    background: #101010;
+  }
+}
+
+@media (max-width: 720px) {
+  .script-version-preview-modal .ant-modal {
+    top: 16px;
+    padding-bottom: 16px;
+  }
+
+  .script-version-preview-modal .ant-modal-body {
+    padding: 8px;
+  }
+
+  .code-version-preview__meta {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .code-version-viewer {
+    min-height: 320px;
+    max-height: calc(100vh - 210px);
   }
 }
 </style>

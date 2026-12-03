@@ -14,7 +14,14 @@ test('market catalog separates venue products by executable contract', () => {
     assert.match(source, new RegExp(`venue\\.${key}`))
   }
   assert.match(source, /row\.ordinary_spot/)
+  assert.match(source, /row\.ordinary_swap/)
+  assert.match(source, /venue\.ordinarySwap/)
   assert.match(source, /row\.tokenized_equity/)
   assert.match(source, /row\.direct_equity/)
   assert.match(source, /row\.stock_perpetual/)
+})
+
+test('market catalog summary cards use one neutral surface', () => {
+  assert.doesNotMatch(source, /catalog-summary-item-primary/)
+  assert.match(source, /\.catalog-summary-item \{ border-color: rgba\(255, 255, 255, 0\.08\); background: #181b1f; \}/)
 })

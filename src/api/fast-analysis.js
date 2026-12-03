@@ -18,73 +18,9 @@ export function fastAnalyze (params) {
   })
 }
 
-/**
- * Get analysis history for a specific symbol
- * @param {Object} params - { market, symbol, days, limit }
- */
-export function getAnalysisHistory (params) {
+export function getProfessionalReportDataSources () {
   return request({
-    url: `${BASE_URL}/history`,
-    method: 'get',
-    params
-  })
-}
-
-/**
- * Get all analysis history with pagination
- * @param {Object} params - { page, pagesize }
- */
-export function getAllAnalysisHistory (params) {
-  return request({
-    url: `${BASE_URL}/history/all`,
-    method: 'get',
-    params
-  })
-}
-
-/**
- * Delete analysis history record
- * @param {Number} memoryId - The memory ID to delete
- */
-export function deleteAnalysisHistory (memoryId) {
-  return request({
-    url: `${BASE_URL}/history/${memoryId}`,
-    method: 'delete'
-  })
-}
-
-/**
- * Submit user feedback on analysis
- * @param {Object} params - { memory_id, feedback }
- */
-export function submitFeedback (params) {
-  return request({
-    url: `${BASE_URL}/feedback`,
-    method: 'post',
-    data: params
-  })
-}
-
-/**
- * Get AI performance stats
- * @param {Object} params - { market, symbol, days }
- */
-export function getPerformanceStats (params) {
-  return request({
-    url: `${BASE_URL}/performance`,
-    method: 'get',
-    params
-  })
-}
-
-/**
- * Get similar historical patterns
- * @param {Object} params - { market, symbol }
- */
-export function getSimilarPatterns (params) {
-  return request({
-    url: `${BASE_URL}/similar-patterns`,
-    method: 'get',
-    params
+    url: `${BASE_URL}/data-sources`,
+    method: 'get'
   })
 }

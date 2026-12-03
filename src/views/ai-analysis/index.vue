@@ -1,6 +1,6 @@
 <template>
   <div
-    class="professional-analysis-page qd-workspace-page"
+    class="professional-analysis-page qd-workspace-page qd-page-frame"
     :class="{ 'theme-dark': isDarkTheme, embedded }"
     :style="{ '--primary-color': primaryColor }"
   >
@@ -33,25 +33,19 @@ export default {
 <style scoped>
 .professional-analysis-page {
   width: 100%;
-  height: calc(100vh - 88px);
-  min-height: 560px;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
-  background: #eef3f8;
+  background: #f4f4f4;
 }
 
 .professional-analysis-page.embedded {
-  height: calc(100vh - 92px);
+  height: 100%;
   background: transparent;
 }
 
 .professional-analysis-page.theme-dark {
-  background: #0a0a0a;
+  background: #080808;
 }
 
-@media (max-width: 768px) {
-  .professional-analysis-page,
-  .professional-analysis-page.embedded {
-    min-height: 0;
-  }
-}
 </style>

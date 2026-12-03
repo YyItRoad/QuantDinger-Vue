@@ -9,8 +9,14 @@
     </header>
 
     <a-alert
-      v-if="summary.sync_requested && !summary.sync_ok"
-      type="error"
+      v-if="summary.sync_pending"
+      type="info"
+      show-icon
+      :message="$t('strategyCenter.gridOrders.syncPending')"
+    />
+    <a-alert
+      v-else-if="summary.sync_requested && !summary.sync_ok"
+      type="warning"
       show-icon
       :message="$t('strategyCenter.gridOrders.syncFailed')"
       :description="syncErrorDescription"
@@ -23,7 +29,7 @@
     </div>
     <div v-else class="grid-order-summary">
       <div><span>{{ $t('strategyCenter.gridOrders.open') }}</span><strong>{{ summary.total || orders.length }}</strong></div>
-      <div><span>{{ $t('strategyCenter.gridOrders.verified') }}</span><strong>{{ summary.exchange_audit_completed ? (summary.verified_exchange_orders || 0) : '-' }}</strong></div>
+      <div><span>{{ $t('strategyCenter.gridOrders.verified') }}</span><strong>{{ summary.verified_exchange_orders || 0 }}</strong></div>
       <div :class="{ danger: Number(summary.unverified_orders || 0) > 0 }"><span>{{ $t('strategyCenter.gridOrders.unverified') }}</span><strong>{{ summary.unverified_orders || 0 }}</strong></div>
       <div><span>{{ $t('strategyCenter.gridOrders.lastSync') }}</span><strong>{{ formatTime(summary.last_reconciled_at) }}</strong></div>
     </div>
@@ -40,8 +46,9 @@
       <template slot="side" slot-scope="value, row">
         <a-tag :color="String(row.side).toLowerCase() === 'buy' ? 'green' : 'red'">{{ row.side || '-' }}</a-tag>
       </template>
-      <template slot="status" slot-scope="value">
+      <template slot="status" slot-scope="value, row">
         <a-tag :color="statusColor(value)">{{ statusLabel(value) }}</a-tag>
+        <a-tag v-if="row.reconciliation_pending" color="orange">{{ $t('strategyCenter.gridOrders.reconciliationPending') }}</a-tag>
       </template>
       <template slot="price" slot-scope="value">
         <span class="number-with-unit"><span>{{ formatPrice(value) }}</span><small v-if="displayUnits.quote">{{ displayUnits.quote }}</small></span>
@@ -100,7 +107,7 @@ export default {
     },
     syncErrorDescription () {
       const code = String(this.summary.sync_error || '')
-      const known = ['grid_runner_not_available', 'grid_exchange_client_unavailable', 'grid_exchange_audit_rate_limited', 'grid_exchange_orders_unverified', 'grid_exchange_snapshot_failed']
+      const known = ['grid_runner_not_available', 'grid_exchange_client_unavailable', 'grid_exchange_audit_rate_limited', 'grid_exchange_orders_unverified', 'grid_exchange_snapshot_failed', 'grid_exchange_reconciliation_pending']
       return known.includes(code) ? this.$t(`strategyCenter.gridOrders.errors.${code}`) : code
     },
     columns () {
@@ -222,7 +229,7 @@ code { color: #1677ff; word-break: break-all; }
 .grid-orders-panel.theme-dark { color: #e5e7eb; }
 .grid-orders-panel.theme-dark .grid-orders-head h3 { color: #e5e7eb; }
 .grid-orders-panel.theme-dark .grid-orders-head p { color: #8b949e; }
-.grid-orders-panel.theme-dark .grid-order-summary div { border-color: #27313a; background: #101418; }
+.grid-orders-panel.theme-dark .grid-order-summary div { border-color: #303030; background: #141414; }
 .grid-orders-panel.theme-dark .grid-order-summary span { color: #8b949e; }
 .grid-orders-panel.theme-dark .grid-order-summary strong { color: #e5e7eb; }
 .grid-orders-panel.theme-dark .grid-order-summary .danger strong,
@@ -231,9 +238,9 @@ code { color: #1677ff; word-break: break-all; }
 .grid-orders-panel.theme-dark .number-with-unit small { color: #8b949e; }
 .grid-orders-panel.theme-dark .grid-orders-empty { color: #8b949e; }
 .grid-orders-panel.theme-dark .grid-orders-empty strong { color: #e5e7eb; }
-.grid-orders-panel.theme-dark ::v-deep .ant-table { color: #d7dbe1; background: #121416; }
-.grid-orders-panel.theme-dark ::v-deep .ant-table-thead > tr > th { border-color: #2d3239; background: #191c20; color: #aab1bc; }
-.grid-orders-panel.theme-dark ::v-deep .ant-table-tbody > tr > td { border-color: #282d33; background: #121416; }
-.grid-orders-panel.theme-dark ::v-deep .ant-table-placeholder { border-color: #282d33; background: #121416; color: #8b949e; }
+.grid-orders-panel.theme-dark ::v-deep .ant-table { color: #d7dbe1; background: #141414; }
+.grid-orders-panel.theme-dark ::v-deep .ant-table-thead > tr > th { border-color: #303030; background: #1a1a1a; color: #aab1bc; }
+.grid-orders-panel.theme-dark ::v-deep .ant-table-tbody > tr > td { border-color: #2d2d2d; background: #141414; }
+.grid-orders-panel.theme-dark ::v-deep .ant-table-placeholder { border-color: #2d2d2d; background: #141414; color: #8b949e; }
 @media (max-width: 900px) { .grid-order-summary { grid-template-columns: 1fr 1fr; } }
 </style>

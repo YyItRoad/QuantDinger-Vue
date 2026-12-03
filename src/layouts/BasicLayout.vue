@@ -7,20 +7,34 @@
       :isMobile="isMobile"
       :handleMediaQuery="handleMediaQuery"
       :handleCollapse="handleCollapse"
+      :menuRender="renderSponsoredMenu"
       :i18nRender="i18nRender"
       v-bind="proLayoutSettings"
     >
 
       <template #menuHeaderRender>
         <div class="sidebar-logo-wrapper" :class="{ 'sidebar-logo-wrapper--collapsed': collapsed }">
-          <img v-if="collapsed" :src="collapsedLogo" class="sidebar-logo sidebar-logo--collapsed" :alt="brandConfig.app_name" />
-          <img v-else :src="currentLogo" class="sidebar-logo" :alt="brandConfig.app_name" />
+          <brand-identity
+            :name="brandName"
+            :theme="settings.theme"
+            :compact="collapsed"
+            :wide-logo="currentRemoteLogo"
+            :compact-logo="collapsedRemoteLogo"
+          />
         </div>
       </template>
       <template #headerContentRender>
-        <div>
+        <div class="layout-page-context">
+          <span class="layout-page-context__title">{{ currentPageTitle }}</span>
           <a-tooltip :title="$t('menu.header.refreshPage')">
-            <a-icon type="reload" style="font-size: 18px;cursor: pointer;" @click="handleRefresh" />
+            <button
+              type="button"
+              class="layout-page-context__refresh"
+              :aria-label="$t('menu.header.refreshPage')"
+              @click="handleRefresh"
+            >
+              <a-icon type="reload" />
+            </button>
           </a-tooltip>
         </div>
       </template>
@@ -45,23 +59,25 @@
 
       <setting-drawer ref="settingDrawer" :settings="settings" @change="handleSettingChange">
         <div class="setting-drawer-support">
-          <div class="support-block">
-            <div class="support-title">{{ $t('menu.footer.contactUs') }}</div>
-            <div class="support-links">
-              <a :href="menuFooterConfig.contact.support_url" target="_blank" rel="noopener noreferrer">{{ $t('menu.footer.support') }}</a>
-              <span class="separator">|</span>
-              <a :href="menuFooterConfig.contact.feature_request_url" target="_blank" rel="noopener noreferrer">{{ $t('menu.footer.featureRequest') }}</a>
+          <div class="support-grid">
+            <div class="support-block">
+              <div class="support-title">{{ $t('menu.footer.contactUs') }}</div>
+              <div class="support-links">
+                <a :href="menuFooterConfig.contact.support_url" target="_blank" rel="noopener noreferrer">{{ $t('menu.footer.support') }}</a>
+                <span class="separator">|</span>
+                <a :href="menuFooterConfig.contact.feature_request_url" target="_blank" rel="noopener noreferrer">{{ $t('menu.footer.featureRequest') }}</a>
+              </div>
+            </div>
+            <div class="support-block">
+              <div class="support-title">{{ $t('menu.footer.getSupport') }}</div>
+              <div class="support-links">
+                <a :href="'mailto:' + menuFooterConfig.contact.email">{{ $t('menu.footer.email') }}</a>
+                <span class="separator">|</span>
+                <a :href="menuFooterConfig.contact.live_chat_url" target="_blank" rel="noopener noreferrer">{{ $t('menu.footer.liveChat') }}</a>
+              </div>
             </div>
           </div>
-          <div class="support-block">
-            <div class="support-title">{{ $t('menu.footer.getSupport') }}</div>
-            <div class="support-links">
-              <a :href="'mailto:' + menuFooterConfig.contact.email">{{ $t('menu.footer.email') }}</a>
-              <span class="separator">|</span>
-              <a :href="menuFooterConfig.contact.live_chat_url" target="_blank" rel="noopener noreferrer">{{ $t('menu.footer.liveChat') }}</a>
-            </div>
-          </div>
-          <div class="support-block" v-if="menuFooterConfig.social_accounts && menuFooterConfig.social_accounts.length > 0">
+          <div class="support-block support-block--social" v-if="menuFooterConfig.social_accounts && menuFooterConfig.social_accounts.length > 0">
             <div class="support-title">{{ $t('menu.footer.socialAccounts') }}</div>
             <div class="support-socials">
               <a
@@ -71,6 +87,7 @@
                 target="_blank"
                 rel="noopener noreferrer"
                 :title="account.name"
+                :aria-label="account.name"
                 class="support-social"
               >
                 <Icon :icon="`simple-icons:${account.icon}`" />
@@ -94,8 +111,10 @@
             >{{ $t('menu.footer.privacyPolicy') }}</a>
             <a v-else @click="showPrivacyModal = true">{{ $t('menu.footer.privacyPolicy') }}</a>
           </div>
-          <div class="support-copy">{{ menuFooterConfig.copyright }}</div>
-          <div class="support-version">V{{ appVersion }}</div>
+          <div class="support-meta">
+            <div class="support-copy">{{ menuFooterConfig.copyright }}</div>
+            <div class="support-version">V{{ appVersion }}</div>
+          </div>
         </div>
       </setting-drawer>
       <template #rightContentRender>
@@ -109,6 +128,7 @@
               class="top-admin-shortcut"
               :class="{ 'top-admin-shortcut--active': topAdminShortcutActive }"
               type="button"
+              :aria-label="topAdminTitle"
             >
               <a-icon type="setting" />
               <span>{{ topAdminTitle }}</span>
@@ -213,7 +233,6 @@
 </template>
 
 <script>
-/* global APP_VERSION */
 import { updateTheme } from '@/components/SettingDrawer/settingConfig'
 import { i18nRender } from '@/locales'
 import { mapState } from 'vuex'
@@ -236,11 +255,12 @@ import defaultSettings from '@/config/defaultSettings'
 import RightContent from '@/components/GlobalHeader/RightContent'
 import SettingDrawer from '@/components/SettingDrawer/SettingDrawer'
 import MultiTab from '@/components/MultiTab'
+import BrandIdentity from '@/components/BrandIdentity'
+import BaseMenu from '@ant-design-vue/pro-layout/es/components/RouteMenu'
+import AdvertisementSlot from '@/components/AdvertisementSlot.vue'
+import { showSidebarAdvertisement } from '@/utils/advertisements.mjs'
 import RouteView from './RouteView'
 import { Icon } from '@iconify/vue2'
-import logoLight from '@/assets/logo.png'
-import logoDark from '@/assets/logo_w.png'
-import slogoImg from '@/assets/slogo.png'
 
 export default {
   name: 'BasicLayout',
@@ -248,6 +268,7 @@ export default {
     SettingDrawer,
     RightContent,
     MultiTab,
+    BrandIdentity,
     RouteView,
     Icon
     // GlobalFooter,
@@ -261,7 +282,7 @@ export default {
       isDev: process.env.NODE_ENV === 'development' || process.env.VUE_APP_PREVIEW === 'true',
 
       // base - menus moved to computed property
-      collapsed: false,
+      collapsed: this.$store.state.app.sideCollapsed,
       title: defaultSettings.title,
       settings: {
         layout: defaultSettings.layout, // 'sidemenu', 'topmenu'
@@ -297,7 +318,7 @@ export default {
       const routes = this.mainMenu.find(item => item.path === '/')
       const children = (routes && routes.children) || []
       if (this.settings.layout !== 'topmenu') {
-        return children
+        return this.buildSideMenu(children)
       }
       return this.buildTopMenuGroups(children)
     },
@@ -307,8 +328,15 @@ export default {
         : (this.settings.theme === 'dark' ? 'dark' : 'light')
       return {
         ...this.settings,
-        theme
+        theme,
+        siderWidth: 208,
+        collapsedWidth: 60
       }
+    },
+    currentPageTitle () {
+      const title = this.$route && this.$route.meta && this.$route.meta.title
+      if (!title) return this.title
+      return this.$te && this.$te(title) ? this.$t(title) : title
     },
     showAdminMenuDivider () {
       const routes = this.mainMenu.find(item => item.path === '/')
@@ -323,19 +351,20 @@ export default {
       return this.brandConfig
     },
     appVersion () {
-      const buildVersion = typeof APP_VERSION !== 'undefined' ? APP_VERSION : '0.0.0-dev'
-      return (this.brandConfig && this.brandConfig.app_version) || defaultSettings.appVersion || buildVersion
+      return defaultSettings.appVersion
     },
-    currentLogo () {
+    brandName () {
+      return (this.brandConfig && this.brandConfig.app_name) || defaultSettings.title
+    },
+    currentRemoteLogo () {
       const theme = this.settings.theme
       const isDark = theme === 'dark' || theme === 'realdark'
-      const remote = isDark
+      return isDark
         ? (this.brandConfig.logos && this.brandConfig.logos.dark)
         : (this.brandConfig.logos && this.brandConfig.logos.light)
-      return remote || (isDark ? logoDark : logoLight)
     },
-    collapsedLogo () {
-      return (this.brandConfig.logos && this.brandConfig.logos.collapsed) || slogoImg
+    collapsedRemoteLogo () {
+      return (this.brandConfig.logos && this.brandConfig.logos.collapsed) || ''
     },
     topAdminPaths () {
       return ['/user-manage', '/agent-tokens', '/ai-skills', '/settings']
@@ -395,11 +424,9 @@ export default {
       if (val) {
         this.settings.primaryColor = val
         document.documentElement.style.setProperty('--primary-color', val)
-        if (process.env.NODE_ENV !== 'production' || process.env.VUE_APP_PREVIEW === 'true') {
-          updateTheme(val, this.isInitialThemeColorLoad)
-          if (this.isInitialThemeColorLoad) {
-            this.isInitialThemeColorLoad = false
-          }
+        updateTheme(val, this.isInitialThemeColorLoad)
+        if (this.isInitialThemeColorLoad) {
+          this.isInitialThemeColorLoad = false
         }
       }
     }, { immediate: true })
@@ -550,7 +577,51 @@ export default {
     }
   },
   methods: {
-    i18nRender,
+    renderSponsoredMenu (h, props) {
+      const show = !this.collapsed && !this.isMobile && showSidebarAdvertisement(this.brandConfig.advertisements)
+      return h('div', { class: 'workspace-menu' }, [
+        h('div', { class: 'workspace-menu__navigation' }, [h(BaseMenu, {
+          props,
+          on: { openChange: props.openChange, select: props.select, click: props.menuClick }
+        })]),
+        show ? h('div', { class: 'workspace-menu__banner' }, [h(AdvertisementSlot, { props: { position: 'sidebar' } })]) : null
+      ])
+    },
+    i18nRender (key) {
+      const label = i18nRender(key)
+      return this.$createElement('span', {
+        class: 'sidebar-menu-label',
+        attrs: {
+          title: label
+        }
+      }, [label])
+    },
+    buildSideMenu (routes) {
+      const order = [
+        '/ai-asset-analysis',
+        '/indicator-community',
+        '/indicator-ide',
+        '/strategy-ide',
+        '/backtest-center',
+        '/strategy-center',
+        '/broker-accounts',
+        '/billing',
+        '/profile',
+        '/user-manage',
+        '/agent-tokens',
+        '/ai-skills',
+        '/settings'
+      ]
+      const priorities = order.reduce((result, path, index) => {
+        result[path] = index
+        return result
+      }, {})
+      return routes.slice().sort((left, right) => {
+        const leftPriority = priorities[left.path] ?? Number.MAX_SAFE_INTEGER
+        const rightPriority = priorities[right.path] ?? Number.MAX_SAFE_INTEGER
+        return leftPriority - rightPriority
+      })
+    },
     buildTopMenuGroups (routes) {
       const accountMenuPaths = ['/billing', '/profile']
       const topAdminMenuPaths = ['/user-manage', '/agent-tokens', '/ai-skills', '/settings']
@@ -906,29 +977,15 @@ export default {
 .sidebar-logo-wrapper {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   width: 100%;
   height: 100%;
-  padding: 0 16px;
+  padding: 0;
   box-sizing: border-box;
-
-  .sidebar-logo {
-    display: block;
-    max-width: 100%;
-    max-height: 40px;
-    width: auto;
-    height: auto;
-    object-fit: contain;
-  }
-
-  .sidebar-logo--collapsed {
-    max-height: 32px;
-    max-width: 100%;
-  }
 
   &--collapsed {
     justify-content: center;
-    padding: 0 8px;
+    padding: 0;
   }
 }
 
@@ -941,15 +998,9 @@ export default {
   > div {
     display: flex;
     align-items: center;
+    justify-content: center;
     width: 100%;
     height: 100%;
-  }
-
-  img {
-    width: auto !important;
-    height: auto !important;
-    max-height: 40px;
-    max-width: 85%;
   }
 
   h1 {
@@ -961,12 +1012,6 @@ export default {
   padding: 0 !important;
   justify-content: center;
 
-  img {
-    max-width: 80% !important;
-    max-height: 32px !important;
-    width: auto !important;
-    height: auto !important;
-  }
 }
 
 .ant-pro-sider-menu-sider.light .ant-menu-light {
@@ -1118,7 +1163,7 @@ export default {
             }
 
             .social-icon-svg {
-              width: 15x;
+              width: 15px;
               height: 15px;
               color: currentColor;
             }
@@ -1222,7 +1267,7 @@ export default {
   }
 
   .ant-layout-sider-children {
-    padding-bottom: calc(var(--menu-footer-height, 220px) + 12px);
+    padding-bottom: calc(var(--menu-footer-height, 0px) + 12px);
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
@@ -1271,7 +1316,7 @@ export default {
     .ant-menu {
       flex: 1 1 auto;
       min-height: 0;
-      max-height: calc(100vh - var(--menu-footer-height, 220px) - 24px);
+      max-height: calc(100vh - var(--menu-footer-height, 0px) - 24px);
       overflow-y: auto !important;
       overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
@@ -1343,7 +1388,7 @@ export default {
     .ant-drawer-body {
       overflow-y: auto !important;
       overflow-x: hidden !important;
-      padding-bottom: var(--footer-height, 280px) !important;
+      padding-bottom: var(--footer-height, 0px) !important;
       -webkit-overflow-scrolling: touch;
       scrollbar-width: thin;
       scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
@@ -1367,119 +1412,216 @@ export default {
 }
 
 .setting-drawer-support {
-  margin-top: 4px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
-  color: rgba(15, 23, 42, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 24px 0 0;
+  color: var(--setting-drawer-muted);
 
-  .support-block {
-    margin-bottom: 14px;
+  .support-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
   }
 
+  .support-block { min-width: 0; }
+
   .support-title {
-    margin-bottom: 6px;
-    font-size: 12px;
+    margin-bottom: 8px;
+    color: var(--setting-drawer-text);
+    font-size: 13px;
     font-weight: 600;
-    color: rgba(15, 23, 42, 0.86);
+    line-height: 20px;
   }
 
   .support-links,
   .support-legal {
     display: flex;
+    align-items: flex-start;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    line-height: 1.6;
+    gap: 4px 16px;
+    font-size: 13px;
+    line-height: 24px;
 
     a {
-      color: var(--primary-color, #1890ff);
+      color: var(--setting-drawer-muted);
+      &:hover { color: var(--primary-color); text-decoration: underline; }
     }
-
-    .separator {
-      color: rgba(100, 116, 139, 0.58);
-    }
+    .separator { display: none; }
   }
 
-  .support-socials {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
+  .support-links { flex-direction: column; }
 
+  .support-socials { display: flex; flex-wrap: wrap; gap: 12px; }
   .support-social {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
-    border: 1px solid rgba(15, 23, 42, 0.08);
-    border-radius: 6px;
-    color: rgba(15, 23, 42, 0.72);
-    background: rgba(248, 250, 252, 0.85);
-    transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
-
-    &:hover {
-      color: var(--primary-color, #1890ff);
-      border-color: color-mix(in srgb, var(--primary-color, #1890ff) 34%, transparent);
-      background: color-mix(in srgb, var(--primary-color, #1890ff) 8%, #fff);
-    }
+    width: 28px;
+    height: 28px;
+    color: var(--setting-drawer-muted);
+    font-size: 18px;
+    border-radius: 4px;
+    &:hover { color: var(--primary-color); background: var(--setting-drawer-panel); }
   }
 
-  .support-copy {
-    margin-top: 14px;
-    padding-top: 12px;
-    border-top: 1px solid rgba(15, 23, 42, 0.08);
-    font-size: 11px;
-    color: rgba(100, 116, 139, 0.78);
-  }
-
-  .support-version {
-    margin-top: 4px;
-    font-size: 10px;
-    letter-spacing: 0.06em;
-    color: rgba(100, 116, 139, 0.58);
-  }
-}
-
-body.dark .setting-drawer-support,
-body.realdark .setting-drawer-support,
-.basic-layout-wrapper.dark .setting-drawer-support,
-.basic-layout-wrapper.realdark .setting-drawer-support {
-  border-top-color: rgba(255, 255, 255, 0.1);
-  color: rgba(226, 232, 240, 0.72);
-
-  .support-title {
-    color: rgba(248, 250, 252, 0.9);
-  }
-
-  .support-links,
   .support-legal {
-    .separator {
-      color: rgba(148, 163, 184, 0.58);
-    }
+    padding-top: 20px;
+    border-top: 1px solid var(--setting-drawer-border);
   }
 
-  .support-social {
-    color: rgba(226, 232, 240, 0.74);
-    border-color: rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.04);
-
-    &:hover {
-      color: var(--primary-color, #1890ff);
-      border-color: color-mix(in srgb, var(--primary-color, #1890ff) 36%, transparent);
-      background: color-mix(in srgb, var(--primary-color, #1890ff) 12%, transparent);
-    }
+  .support-meta {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: -12px;
+    font-size: 11px;
+    line-height: 18px;
   }
+  .support-copy { min-width: 0; }
+  .support-version { flex: 0 0 auto; white-space: nowrap; }
 
-  .support-copy {
-    border-top-color: rgba(255, 255, 255, 0.1);
-    color: rgba(148, 163, 184, 0.75);
-  }
-
-  .support-version {
-    color: rgba(148, 163, 184, 0.58);
+  @media (max-width: 340px) {
+    .support-grid { grid-template-columns: 1fr; }
   }
 }
 
+body.dark,
+body.realdark {
+  .basic-layout-wrapper .ant-pro-sider,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider {
+    border-right-color: rgba(255, 255, 255, 0.065) !important;
+    background: #090b09 !important;
+    box-shadow: 12px 0 30px rgba(0, 0, 0, 0.16) !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-layout-sider-children,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-root,
+  .basic-layout-wrapper .ant-menu-dark,
+  .basic-layout-wrapper .ant-menu.ant-menu-dark {
+    background: #090b09 !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-logo {
+    border-bottom-color: rgba(255, 255, 255, 0.065) !important;
+    background: #090b09 !important;
+    box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.28) !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-root {
+    padding: 12px 8px 72px !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-submenu-title {
+    margin: 3px 0 !important;
+    border: 1px solid transparent;
+    border-radius: 4px !important;
+    color: rgba(226, 232, 226, 0.68) !important;
+    transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease,
+      box-shadow 0.16s ease !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item > a,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-submenu-title,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-title-content,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item .anticon,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-submenu-title .anticon {
+    color: inherit !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item:hover,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-submenu-title:hover {
+    border-color: rgba(255, 255, 255, 0.045) !important;
+    background: rgba(255, 255, 255, 0.035) !important;
+    color: rgba(244, 247, 244, 0.92) !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item-selected {
+    border-color: color-mix(in srgb, var(--primary-color, #1890ff) 24%, rgba(255, 255, 255, 0.07)) !important;
+    background-color: color-mix(in srgb, var(--primary-color, #1890ff) 6%, #111411) !important;
+    background-image: none !important;
+    color: #f4f7f4 !important;
+    box-shadow: inset 2px 0 0 var(--primary-color, #1890ff) !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-sider ul.ant-menu.ant-menu-dark.ant-menu-root li.ant-menu-item.ant-menu-item-selected {
+    background-color: color-mix(in srgb, var(--primary-color, #1890ff) 6%, #111411) !important;
+    background-image: none !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item-selected .anticon {
+    color: var(--primary-color, #1890ff) !important;
+    filter: none;
+  }
+}
+
+body.light {
+  .basic-layout-wrapper .ant-pro-sider,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-layout-sider-children,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-root,
+  .basic-layout-wrapper .ant-pro-sider-menu-logo {
+    background: #f7f8f6 !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider {
+    border-right-color: rgba(25, 35, 28, 0.09) !important;
+    box-shadow: 8px 0 24px rgba(25, 35, 28, 0.035) !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-logo {
+    border-bottom-color: rgba(25, 35, 28, 0.09) !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-submenu-title {
+    margin: 3px 0 !important;
+    border: 1px solid transparent;
+    border-radius: 4px !important;
+    color: #5f6861 !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item > a,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-submenu-title,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-title-content,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item .anticon,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-submenu-title .anticon {
+    color: inherit !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item:hover,
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-submenu-title:hover {
+    border-color: rgba(25, 35, 28, 0.065) !important;
+    background: #eef0ed !important;
+    color: #252c27 !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item-selected {
+    border-color: color-mix(in srgb, var(--primary-color, #1890ff) 22%, rgba(25, 35, 28, 0.08)) !important;
+    background: color-mix(in srgb, var(--primary-color, #1890ff) 7%, #f5f7f4) !important;
+    color: #1f2621 !important;
+    box-shadow: inset 2px 0 0 var(--primary-color, #1890ff) !important;
+  }
+
+  .basic-layout-wrapper .ant-pro-sider-menu-sider .ant-menu-item-selected .anticon {
+    color: var(--primary-color, #1890ff) !important;
+  }
+}
+
+/* Keep the brand banner in the sidebar flow, never over the navigation. */
+.basic-layout-wrapper .ant-pro-sider-menu-sider .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+.basic-layout-wrapper .ant-pro-sider-menu-logo { flex-shrink: 0; }
+.workspace-menu { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+.workspace-menu__navigation { flex: 1; min-height: 0; overflow: auto; }
+.basic-layout-wrapper .ant-pro-sider-menu-sider .workspace-menu__navigation .ant-menu-root { height: auto !important; padding-bottom: 12px !important; }
+.workspace-menu__banner { flex-shrink: 0; margin-top: auto; padding: 12px 12px max(16px, env(safe-area-inset-bottom)); }
 </style>

@@ -51,16 +51,159 @@
       </div>
     </div>
 
-    <section class="chart-card">
-      <div class="chart-heading">
-        <div>
-          <h3>{{ $t('strategyV2.backtest.portfolioDashboard') }}</h3>
-          <span>{{ benchmarkCaption }}</span>
-        </div>
-        <div class="chart-legend-note">{{ $t('strategyV2.backtest.chartInteractionHint') }}</div>
+    <div class="analysis-workspace">
+      <div class="analysis-summary-column">
+        <section v-if="hasDownsideRiskAnalysis" class="benchmark-analysis-card risk-analysis-card">
+          <div class="benchmark-analysis-heading">
+            <div class="benchmark-analysis-title">
+              <h3>
+                {{ $t('strategyV2.backtest.riskMetrics.title') }}
+                <a-tooltip :title="$t('strategyV2.backtest.riskMetrics.subtitle')">
+                  <a-icon
+                    class="section-help-icon"
+                    type="exclamation-circle"
+                    tabindex="0"
+                    :aria-label="$t('strategyV2.backtest.riskMetrics.subtitle')" />
+                </a-tooltip>
+              </h3>
+            </div>
+            <div class="benchmark-analysis-meta">
+              <a-tag v-if="hasTailRiskAnalysis" class="analysis-accent-tag">
+                {{ tailRiskStatusLabel }}
+              </a-tag>
+              <a-tag v-if="hasTailRiskAnalysis">
+                {{ $t('strategyV2.backtest.riskMetrics.tailObservations', { count: result.tailRiskObservations || 0 }) }}
+              </a-tag>
+              <a-tag class="analysis-accent-tag">
+                {{ $t('strategyV2.backtest.riskMetrics.periodsPerYear', { count: formatNumber(result.periodsPerYear, 0) }) }}
+              </a-tag>
+            </div>
+          </div>
+          <div class="benchmark-analysis-grid">
+            <article v-for="item in riskMetricCards" :key="item.key" class="benchmark-analysis-metric">
+              <span>
+                {{ item.label }}
+                <a-tooltip :title="item.hint"><a-icon type="info-circle" /></a-tooltip>
+              </span>
+              <strong :class="item.tone">{{ item.value }}</strong>
+            </article>
+          </div>
+          <template v-if="hasTailRiskAnalysis">
+            <h4 class="benchmark-analysis-subheading">
+              {{ $t('strategyV2.backtest.riskMetrics.tailTitle') }}
+              <a-tooltip :title="$t('strategyV2.backtest.riskMetrics.tailNote')">
+                <a-icon
+                  class="section-help-icon"
+                  type="exclamation-circle"
+                  tabindex="0"
+                  :aria-label="$t('strategyV2.backtest.riskMetrics.tailNote')" />
+              </a-tooltip>
+            </h4>
+            <div class="benchmark-analysis-grid benchmark-analysis-grid--advanced">
+              <article v-for="item in tailRiskMetricCards" :key="item.key" class="benchmark-analysis-metric">
+                <span>
+                  {{ item.label }}
+                  <a-tooltip :title="item.hint"><a-icon type="info-circle" /></a-tooltip>
+                </span>
+                <strong :class="item.tone">{{ item.value }}</strong>
+              </article>
+            </div>
+          </template>
+        </section>
+
+        <section v-if="hasBenchmarkRelativeAnalysis" class="benchmark-analysis-card">
+          <div class="benchmark-analysis-heading">
+            <div class="benchmark-analysis-title">
+              <h3>
+                {{ $t('strategyV2.backtest.benchmarkMetrics.title') }}
+                <a-tooltip :title="$t('strategyV2.backtest.benchmarkMetrics.subtitle')">
+                  <a-icon
+                    class="section-help-icon"
+                    type="exclamation-circle"
+                    tabindex="0"
+                    :aria-label="$t('strategyV2.backtest.benchmarkMetrics.subtitle')" />
+                </a-tooltip>
+              </h3>
+            </div>
+            <div class="benchmark-analysis-meta">
+              <a-tag class="analysis-accent-tag">
+                {{ $t('strategyV2.backtest.benchmarkMetrics.observations', { count: benchmarkRelativeMetrics.observations || 0 }) }}
+              </a-tag>
+              <a-tag>{{ benchmarkRelativeMetrics.frequency || '-' }}</a-tag>
+              <a-tooltip :title="$t('strategyV2.backtest.benchmarkMetrics.riskFreeHint')">
+                <a-tag>
+                  {{ $t('strategyV2.backtest.benchmarkMetrics.riskFreeRate', { value: formatMetricRate(benchmarkRelativeMetrics.riskFreeRate, false) }) }}
+                </a-tag>
+              </a-tooltip>
+            </div>
+          </div>
+          <div class="benchmark-analysis-grid">
+            <article v-for="item in benchmarkMetricCards" :key="item.key" class="benchmark-analysis-metric">
+              <span>
+                {{ item.label }}
+                <a-tooltip :title="item.hint"><a-icon type="info-circle" /></a-tooltip>
+              </span>
+              <strong :class="item.tone">{{ item.value }}</strong>
+            </article>
+          </div>
+          <template v-if="hasAdvancedBenchmarkMetrics">
+            <h4 class="benchmark-analysis-subheading">
+              {{ $t('strategyV2.backtest.benchmarkMetrics.advancedTitle') }}
+              <a-tooltip :title="$t('strategyV2.backtest.benchmarkMetrics.assumption')">
+                <a-icon
+                  class="section-help-icon"
+                  type="exclamation-circle"
+                  tabindex="0"
+                  :aria-label="$t('strategyV2.backtest.benchmarkMetrics.assumption')" />
+              </a-tooltip>
+            </h4>
+            <div class="benchmark-analysis-grid benchmark-analysis-grid--advanced">
+              <article v-for="item in advancedBenchmarkMetricCards" :key="item.key" class="benchmark-analysis-metric">
+                <span>
+                  {{ item.label }}
+                  <a-tooltip :title="item.hint"><a-icon type="info-circle" /></a-tooltip>
+                </span>
+                <strong :class="item.tone">{{ item.value }}</strong>
+              </article>
+            </div>
+          </template>
+        </section>
       </div>
-      <div ref="chart" class="portfolio-chart" role="img" />
-    </section>
+
+      <section class="chart-card">
+        <div class="chart-heading">
+          <div class="chart-title-group">
+            <h3>
+              {{ $t('strategyV2.backtest.portfolioDashboard') }}
+              <a-tooltip :title="joinHelpText(benchmarkCaption, $t('strategyV2.backtest.chartInteractionHint'))">
+                <a-icon
+                  class="section-help-icon"
+                  type="exclamation-circle"
+                  tabindex="0"
+                  :aria-label="joinHelpText(benchmarkCaption, $t('strategyV2.backtest.chartInteractionHint'))" />
+              </a-tooltip>
+            </h3>
+            <div class="chart-context" aria-label="Backtest chart context">
+              <span>{{ $t('strategyV2.backtest.strategyScope', { symbol: strategyScopeLabel }) }}</span>
+              <span v-if="benchmarkScopeLabel">{{ $t('strategyV2.backtest.benchmarkScope', { symbol: benchmarkScopeLabel }) }}</span>
+              <span>{{ chartFrequency }}</span>
+            </div>
+          </div>
+          <a-radio-group
+            class="chart-scale-toggle"
+            :value="equityScale"
+            button-style="solid"
+            size="small"
+            :aria-label="$t('strategyV2.backtest.scaleMode')"
+            @change="handleEquityScaleChange"
+          >
+            <a-radio-button value="value">{{ $t('strategyV2.backtest.linearScale') }}</a-radio-button>
+            <a-radio-button value="log" :disabled="!logScaleAvailable">{{ $t('strategyV2.backtest.logScale') }}</a-radio-button>
+          </a-radio-group>
+        </div>
+        <div ref="chart" class="portfolio-chart" role="img" />
+      </section>
+    </div>
 
     <div v-if="result.executionAssumptions" class="assumption-strip">
       <div><span>{{ $t('strategyV2.backtest.engine') }}</span><strong>{{ $t('strategyV2.backtest.engineV2') }}</strong></div>
@@ -143,7 +286,7 @@
           v-else
           :columns="rebalanceColumns"
           :data-source="rebalanceRows"
-          :row-key="row => row.time"
+          :row-key="row => row._rowKey"
           size="small"
           :pagination="{ pageSize: 8 }"
           :scroll="{ x: 1100 }" />
@@ -191,7 +334,19 @@
           :data-source="executionRows"
           :row-key="(row, index) => row.order_id || index"
           size="small"
-          :scroll="{ x: 1250 }"
+          :scroll="{ x: 1395 }"
+          :pagination="{ pageSize: 8 }" />
+      </a-tab-pane>
+
+      <a-tab-pane key="protection-events" :tab="$t('strategyV2.backtest.tabs.protectionEventsWithCount', { count: protectionRows.length })">
+        <a-empty v-if="!protectionRows.length" :description="$t('strategyV2.backtest.noProtectionEvents')" />
+        <a-table
+          v-else
+          :columns="protectionColumns"
+          :data-source="protectionRows"
+          :row-key="row => row._rowKey"
+          size="small"
+          :scroll="{ x: 980 }"
           :pagination="{ pageSize: 8 }" />
       </a-tab-pane>
 
@@ -223,8 +378,16 @@
     <section v-if="hasTradeReview" class="trade-review-card">
       <div class="trade-review-heading">
         <div>
-          <h3>{{ $t(isPortfolioStrategy ? 'strategyV2.backtest.portfolioReviewOverview' : 'strategyV2.backtest.tradeReviewOverview') }}</h3>
-          <span>{{ $t(isPortfolioStrategy ? 'strategyV2.backtest.portfolioReviewHint' : 'strategyV2.backtest.tradeReviewHint') }}</span>
+          <h3>
+            {{ $t(isPortfolioStrategy ? 'strategyV2.backtest.portfolioReviewOverview' : 'strategyV2.backtest.tradeReviewOverview') }}
+            <a-tooltip :title="$t(isPortfolioStrategy ? 'strategyV2.backtest.portfolioReviewHint' : 'strategyV2.backtest.tradeReviewHint')">
+              <a-icon
+                class="section-help-icon"
+                type="exclamation-circle"
+                tabindex="0"
+                :aria-label="$t(isPortfolioStrategy ? 'strategyV2.backtest.portfolioReviewHint' : 'strategyV2.backtest.tradeReviewHint')" />
+            </a-tooltip>
+          </h3>
         </div>
         <a-select
           v-if="reviewSymbols.length > 1"
@@ -250,10 +413,21 @@
             :class="{ active: item.symbol === effectiveReviewSymbol }"
             @click="activeReviewSymbol = item.symbol"
           >
-            <span class="contribution-symbol">{{ item.symbol }}</span>
+            <span class="contribution-symbol">
+              <span class="contribution-symbol-text">{{ item.symbol }}</span>
+              <a-tag v-if="item.hasOpenPosition" class="open-position-tag">
+                {{ $t('strategyV2.backtest.status.open_position_only') }}
+              </a-tag>
+            </span>
             <span><small>{{ $t('strategyV2.backtest.closedTrades') }}</small><b>{{ item.trades }}</b></span>
-            <span><small>{{ $t('backtest-center.metrics.winRate') }}</small><b>{{ formatPercent(item.winRate, false) }}</b></span>
-            <span><small>{{ $t('strategyV2.backtest.tradeReviewProfit') }}</small><b :class="profitTone(item.profit)">{{ formatSignedNumber(item.profit) }}</b></span>
+            <span>
+              <small>{{ $t(item.hasOpenPosition && !item.trades ? 'backtest-center.quantity' : 'backtest-center.metrics.winRate') }}</small>
+              <b>{{ item.hasOpenPosition && !item.trades ? formatNumber(item.positionQuantity, 4) : formatPercent(item.winRate, false) }}</b>
+            </span>
+            <span>
+              <small>{{ $t(item.hasOpenPosition && !item.trades ? 'strategyV2.backtest.unrealizedProfit' : 'strategyV2.backtest.tradeReviewProfit') }}</small>
+              <b :class="profitTone(item.profit)">{{ formatSignedNumber(item.profit) }}</b>
+            </span>
             <a-icon :type="item.hasSnapshot ? 'line-chart' : 'info-circle'" />
           </button>
         </div>
@@ -262,7 +436,7 @@
         <div><span>{{ $t('backtest-center.symbol') }}</span><strong>{{ effectiveReviewSymbol }}</strong></div>
         <div><span>{{ $t('strategyV2.backtest.closedTrades') }}</span><strong>{{ reviewTrades.length }}</strong></div>
         <div><span>{{ $t('strategyV2.backtest.tradeReviewTimeframe') }}</span><strong>{{ reviewTimeframe }}</strong></div>
-        <div><span>{{ $t('strategyV2.backtest.tradeReviewProfit') }}</span><strong :class="profitTone(reviewProfit)">{{ formatSignedNumber(reviewProfit) }}</strong></div>
+        <div><span>{{ $t(activeContributionRow && activeContributionRow.hasOpenPosition && !reviewTrades.length ? 'strategyV2.backtest.unrealizedProfit' : 'strategyV2.backtest.tradeReviewProfit') }}</span><strong :class="profitTone(reviewProfit)">{{ formatSignedNumber(reviewProfit) }}</strong></div>
         <div><span>{{ $t('strategyV2.backtest.tradeReviewRange') }}</span><strong>{{ reviewDateRange }}</strong></div>
       </div>
       <div v-if="canRenderTradeReview" class="inline-review-chart">
@@ -308,6 +482,7 @@ import {
   normalizeTradeReviewSymbol
 } from '@/utils/tradeReview'
 import { timestampMillisecondsUtc } from '@/utils/utcInstant'
+import { formatVisibleWeights } from './portfolioResultFormatters'
 import { formatBacktestTime } from '@/utils/userTime'
 
 export default {
@@ -323,6 +498,7 @@ export default {
       resizeObserver: null,
       activeReviewSymbol: '',
       reviewMarkerTimer: null,
+      equityScale: 'value',
       orderStatuses: ['filled', 'partial', 'deferred', 'rejected']
     }
   },
@@ -380,6 +556,28 @@ export default {
       const item = this.result.benchmark || {}
       return this.$t('strategyV2.backtest.comparedWith', { symbol: item.symbol || '-' })
     },
+    strategyScopeLabel () {
+      const manifest = this.result.manifest || {}
+      const universe = manifest.universe || {}
+      const instruments = Array.isArray(universe.instruments) ? universe.instruments : []
+      if (universe.reference) return universe.reference
+      if (instruments.length === 1) return this.formatInstrumentSpec(instruments[0])
+      if (instruments.length > 1) return this.$t('strategyV2.symbolCount', { count: instruments.length })
+      return this.reviewSymbols[0] || '-'
+    },
+    benchmarkScopeLabel () {
+      return this.result.benchmark ? this.formatInstrumentSpec(this.result.benchmark) : ''
+    },
+    chartFrequency () {
+      return (this.result.manifest && this.result.manifest.primaryFrequency) || '-'
+    },
+    logScaleAvailable () {
+      const rows = [...(this.result.equityCurve || []), ...this.benchmarkCurveRows]
+      return rows.length > 0 && rows.every(item => {
+        const value = Number(item && item.value)
+        return Number.isFinite(value) && value > 0
+      })
+    },
     benchmarkCoverageEnd () {
       return this.result.benchmarkCoverageEnd ||
         (this.result.dataProvenance && this.result.dataProvenance.benchmark && this.result.dataProvenance.benchmark.lastBar) ||
@@ -410,6 +608,285 @@ export default {
         Number.isFinite(Number(this.result.excessReturn)) &&
         this.benchmarkCurveRows.length > 0
     },
+    benchmarkRelativeMetrics () {
+      const metrics = this.result.benchmarkRelativeMetrics
+      return metrics && typeof metrics === 'object' ? metrics : {}
+    },
+    hasBenchmarkRelativeAnalysis () {
+      return Number(this.benchmarkRelativeMetrics.observations || 0) > 0
+    },
+    hasDownsideRiskAnalysis () {
+      return [
+        'sortinoRatio',
+        'calmarRatio',
+        'annualizedDownsideDeviation',
+        'maxDrawdownDurationDays',
+        'maxDrawdownRecoveryDays',
+        'recoveryFactor',
+        'tailRiskStatus',
+        'valueAtRisk95',
+        'omegaRatio'
+      ].some(key => this.result[key] !== undefined)
+    },
+    hasTailRiskAnalysis () {
+      return [
+        'tailRiskStatus',
+        'valueAtRisk95',
+        'valueAtRisk99',
+        'omegaRatio',
+        'tailRatio',
+        'skewness',
+        'kurtosis'
+      ].some(key => this.result[key] !== undefined)
+    },
+    tailRiskStatusLabel () {
+      return this.tailRiskMetricStatus(this.result.tailRiskStatus)
+    },
+    riskMetricCards () {
+      const recoveryTime = this.result.maxDrawdownRecoveryTime
+      const recovered = this.result.maxDrawdownRecovered === true
+      return [
+        {
+          key: 'sortino',
+          label: this.$t('strategyV2.backtest.riskMetrics.sortino'),
+          value: this.formatMetricNumber(this.result.sortinoRatio),
+          detail: this.benchmarkMetricStatus(null, this.result.sortinoRatio),
+          hint: this.$t('strategyV2.backtest.riskMetrics.sortinoHint'),
+          tone: this.metricTone(this.result.sortinoRatio)
+        },
+        {
+          key: 'calmar',
+          label: this.$t('strategyV2.backtest.riskMetrics.calmar'),
+          value: this.formatMetricNumber(this.result.calmarRatio),
+          detail: this.benchmarkMetricStatus(null, this.result.calmarRatio),
+          hint: this.$t('strategyV2.backtest.riskMetrics.calmarHint'),
+          tone: this.metricTone(this.result.calmarRatio)
+        },
+        {
+          key: 'downsideDeviation',
+          label: this.$t('strategyV2.backtest.riskMetrics.annualizedDownsideDeviation'),
+          value: this.formatNullablePercent(this.result.annualizedDownsideDeviation, false),
+          detail: this.$t('strategyV2.backtest.riskMetrics.annualized'),
+          hint: this.$t('strategyV2.backtest.riskMetrics.annualizedDownsideDeviationHint'),
+          tone: ''
+        },
+        {
+          key: 'recoveryFactor',
+          label: this.$t('strategyV2.backtest.riskMetrics.recoveryFactor'),
+          value: this.formatMetricMultiple(this.result.recoveryFactor),
+          detail: this.benchmarkMetricStatus(null, this.result.recoveryFactor),
+          hint: this.$t('strategyV2.backtest.riskMetrics.recoveryFactorHint'),
+          tone: this.metricTone(this.result.recoveryFactor)
+        },
+        {
+          key: 'drawdownDuration',
+          label: this.$t('strategyV2.backtest.riskMetrics.maxDrawdownDuration'),
+          value: this.formatDurationDays(this.result.maxDrawdownDurationDays),
+          detail: this.$t('strategyV2.backtest.riskMetrics.longestEpisode'),
+          hint: this.$t('strategyV2.backtest.riskMetrics.maxDrawdownDurationHint'),
+          tone: ''
+        },
+        {
+          key: 'drawdownRecovery',
+          label: this.$t('strategyV2.backtest.riskMetrics.maxDrawdownRecovery'),
+          value: this.formatDurationDays(this.result.maxDrawdownRecoveryDays),
+          detail: recovered
+            ? (recoveryTime
+                ? this.$t('strategyV2.backtest.riskMetrics.recoveredAt', { date: this.formatDate(recoveryTime) })
+                : this.$t('strategyV2.backtest.riskMetrics.noRecoveryNeeded'))
+            : this.$t('strategyV2.backtest.riskMetrics.notRecovered'),
+          hint: this.$t('strategyV2.backtest.riskMetrics.maxDrawdownRecoveryHint'),
+          tone: recovered ? 'positive' : 'negative'
+        }
+      ]
+    },
+    tailRiskMetricCards () {
+      const status95 = this.result.valueAtRisk95Status
+      const status99 = this.result.valueAtRisk99Status
+      const cards = [
+        ['valueAtRisk95', 'valueAtRisk95', status95, 'rate', 'loss'],
+        ['cvar95', 'cvar95', status95, 'rate', 'loss'],
+        ['valueAtRisk99', 'valueAtRisk99', status99, 'rate', 'loss'],
+        ['cvar99', 'cvar99', status99, 'rate', 'loss'],
+        ['parametricVaR95', 'parametricVaR95', status95, 'rate', 'loss'],
+        ['parametricVaR99', 'parametricVaR99', status99, 'rate', 'loss'],
+        ['omegaRatio', 'omegaRatio', null, 'number', 'ratio'],
+        ['tailRatio', 'tailRatio', null, 'number', 'ratio'],
+        ['skewness', 'skewness', null, 'number', 'signed'],
+        ['kurtosis', 'kurtosis', null, 'number', 'neutral']
+      ]
+      return cards.map(([key, resultKey, status, format, tone]) => {
+        const value = this.result[resultKey]
+        return {
+          key,
+          label: this.$t(`strategyV2.backtest.riskMetrics.${key}`),
+          value: format === 'rate' ? this.formatMetricRate(value, false) : this.formatMetricNumber(value),
+          detail: this.tailRiskMetricStatus(status, value),
+          hint: this.$t(`strategyV2.backtest.riskMetrics.${key}Hint`),
+          tone: tone === 'loss'
+            ? (this.hasMetricValue(value) && Number(value) > 0 ? 'negative' : '')
+            : tone === 'ratio'
+              ? this.thresholdRatioTone(value)
+              : tone === 'signed'
+                ? this.metricTone(value)
+                : ''
+        }
+      })
+    },
+    hasAdvancedBenchmarkMetrics () {
+      return [
+        'mSquared',
+        'mSquaredAlpha',
+        'upBeta',
+        'downBeta',
+        'betaSpread',
+        'battingAverage',
+        'outperformancePayoffRatio'
+      ].some(key => this.benchmarkRelativeMetrics[key] !== undefined)
+    },
+    advancedBenchmarkMetricCards () {
+      const metrics = this.benchmarkRelativeMetrics
+      return [
+        {
+          key: 'mSquared',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.mSquared'),
+          value: this.formatMetricRate(metrics.mSquared),
+          detail: this.benchmarkMetricStatus(metrics.mSquaredStatus, metrics.mSquared),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.mSquaredHint'),
+          tone: this.metricTone(metrics.mSquared)
+        },
+        {
+          key: 'mSquaredAlpha',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.mSquaredAlpha'),
+          value: this.formatMetricRate(metrics.mSquaredAlpha),
+          detail: this.benchmarkMetricStatus(metrics.mSquaredStatus, metrics.mSquaredAlpha),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.mSquaredAlphaHint'),
+          tone: this.metricTone(metrics.mSquaredAlpha)
+        },
+        {
+          key: 'upBeta',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.upBeta'),
+          value: this.formatMetricNumber(metrics.upBeta),
+          detail: this.$t('strategyV2.backtest.benchmarkMetrics.periods', { count: metrics.upMarketPeriods || 0 }),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.upBetaHint'),
+          tone: ''
+        },
+        {
+          key: 'downBeta',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.downBeta'),
+          value: this.formatMetricNumber(metrics.downBeta),
+          detail: this.$t('strategyV2.backtest.benchmarkMetrics.periods', { count: metrics.downMarketPeriods || 0 }),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.downBetaHint'),
+          tone: ''
+        },
+        {
+          key: 'betaSpread',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.betaSpread'),
+          value: this.formatMetricNumber(metrics.betaSpread),
+          detail: this.benchmarkMetricStatus(metrics.dualBetaStatus, metrics.betaSpread),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.betaSpreadHint'),
+          tone: this.metricTone(metrics.betaSpread)
+        },
+        {
+          key: 'battingAverage',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.battingAverage'),
+          value: this.formatMetricRate(metrics.battingAverage, false),
+          detail: this.$t('strategyV2.backtest.benchmarkMetrics.outperformancePeriods', {
+            wins: metrics.outperformancePeriods || 0,
+            losses: metrics.underperformancePeriods || 0
+          }),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.battingAverageHint'),
+          tone: ''
+        },
+        {
+          key: 'outperformancePayoffRatio',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.outperformancePayoffRatio'),
+          value: this.formatMetricMultiple(metrics.outperformancePayoffRatio),
+          detail: this.benchmarkMetricStatus(metrics.battingStatus, metrics.outperformancePayoffRatio),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.outperformancePayoffRatioHint'),
+          tone: ''
+        }
+      ]
+    },
+    benchmarkMetricCards () {
+      const metrics = this.benchmarkRelativeMetrics
+      return [
+        {
+          key: 'informationRatio',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.informationRatio'),
+          value: this.formatMetricNumber(metrics.informationRatio),
+          detail: metrics.classification
+            ? this.$t(`strategyV2.backtest.benchmarkMetrics.classification.${metrics.classification}`)
+            : this.benchmarkMetricStatus(metrics.status),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.informationRatioHint'),
+          tone: this.metricTone(metrics.informationRatio)
+        },
+        {
+          key: 'beta',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.beta'),
+          value: this.formatMetricNumber(metrics.beta),
+          detail: this.benchmarkMetricStatus(metrics.betaStatus, metrics.beta),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.betaHint'),
+          tone: ''
+        },
+        {
+          key: 'alpha',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.alpha'),
+          value: this.formatMetricRate(metrics.alphaAnnualized),
+          detail: this.benchmarkMetricStatus(metrics.betaStatus, metrics.alphaAnnualized),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.alphaHint'),
+          tone: this.metricTone(metrics.alphaAnnualized)
+        },
+        {
+          key: 'treynor',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.treynor'),
+          value: this.formatMetricNumber(metrics.treynorRatio),
+          detail: this.benchmarkMetricStatus(metrics.treynorStatus, metrics.treynorRatio),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.treynorHint'),
+          tone: this.metricTone(metrics.treynorRatio)
+        },
+        {
+          key: 'correlation',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.correlation'),
+          value: this.formatMetricNumber(metrics.correlation),
+          detail: this.benchmarkMetricStatus(metrics.correlationStatus, metrics.correlation),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.correlationHint'),
+          tone: ''
+        },
+        {
+          key: 'rSquared',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.rSquared'),
+          value: this.formatMetricRate(metrics.rSquared, false),
+          detail: this.benchmarkMetricStatus(metrics.correlationStatus, metrics.rSquared),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.rSquaredHint'),
+          tone: ''
+        },
+        {
+          key: 'upCapture',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.upCapture'),
+          value: this.formatMetricRate(metrics.upCapture, false),
+          detail: this.$t('strategyV2.backtest.benchmarkMetrics.periods', { count: metrics.upMarketPeriods || 0 }),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.upCaptureHint'),
+          tone: ''
+        },
+        {
+          key: 'downCapture',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.downCapture'),
+          value: this.formatMetricRate(metrics.downCapture, false),
+          detail: this.$t('strategyV2.backtest.benchmarkMetrics.periods', { count: metrics.downMarketPeriods || 0 }),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.downCaptureHint'),
+          tone: ''
+        },
+        {
+          key: 'captureRatio',
+          label: this.$t('strategyV2.backtest.benchmarkMetrics.captureRatio'),
+          value: this.formatMetricMultiple(metrics.captureRatio),
+          detail: this.benchmarkMetricStatus(metrics.captureStatus, metrics.captureRatio),
+          hint: this.$t('strategyV2.backtest.benchmarkMetrics.captureRatioHint'),
+          tone: ''
+        }
+      ]
+    },
     metrics () {
       return [
         { key: 'return', label: this.$t('backtest-center.metrics.totalReturn'), value: this.formatPercent(this.result.totalReturn), tone: this.profitTone(this.result.totalReturn), hint: this.$t('strategyV2.backtest.totalReturnHint') },
@@ -431,11 +908,39 @@ export default {
       const rows = snapshots.length ? snapshots : (this.result.equityCurve || [])
       return rows[rows.length - 1] || {}
     },
-    rebalanceRows () { return this.result.rebalanceRecords || [] },
+    rebalanceRows () {
+      const protectionReasons = (this.result.protectionEvents || []).reduce((groups, event) => {
+        const time = String((event && event.time) || '')
+        if (!groups[time]) groups[time] = []
+        groups[time].push(event.reason)
+        return groups
+      }, {})
+      const rows = (this.result.rebalanceRecords || []).map((row, index) => ({
+        ...row,
+        _rowKey: `${row.time || 'execution'}:${index}`
+      }))
+      for (let index = rows.length - 1; index >= 0; index -= 1) {
+        const row = rows[index]
+        if (row.recordType) continue
+        const reasons = protectionReasons[String(row.time || '')] || []
+        const hasNonZeroTarget = Object.values(row.targetWeights || {}).some(value => Math.abs(Number(value || 0)) > 1e-12)
+        if (!hasNonZeroTarget && reasons.length) {
+          row.recordType = 'protection'
+          row.reasons = [reasons.pop()]
+        }
+      }
+      return rows
+    },
     holdingRows () {
       return (this.result.holdingSnapshots || []).flatMap(snapshot => Object.keys(snapshot.positions || {}).map(symbol => ({ time: snapshot.time, symbol, ...snapshot.positions[symbol], cash: snapshot.cash, grossExposure: snapshot.grossExposure, netExposure: snapshot.netExposure }))).reverse()
     },
     tradeRows () { return this.result.closedTrades || this.result.trades || [] },
+    protectionRows () {
+      return (this.result.protectionEvents || []).map((row, index) => ({
+        ...row,
+        _rowKey: `${row.time || 'protection'}:${row.symbol || ''}:${row.reason || ''}:${index}`
+      }))
+    },
     reviewSymbols () {
       const snapshots = this.result.reviewCandles && typeof this.result.reviewCandles === 'object'
         ? Object.keys(this.result.reviewCandles)
@@ -457,10 +962,16 @@ export default {
     reviewTrades () {
       return this.tradeRows.filter(row => normalizeTradeReviewSymbol(row && row.symbol) === this.effectiveReviewSymbol)
     },
+    reviewMarkerTrades () {
+      return this.sampleReviewRows(this.reviewTrades, 160)
+    },
     reviewExecutions () {
       return (this.result.executions || this.result.rawTrades || []).filter(row => {
         return normalizeTradeReviewSymbol(row && row.symbol) === this.effectiveReviewSymbol
       })
+    },
+    reviewMarkerExecutions () {
+      return this.sampleReviewRows(this.reviewExecutions, 240)
     },
     hasTradeReview () {
       return this.isPortfolioStrategy
@@ -484,14 +995,25 @@ export default {
           netContribution: Number(saved.netContribution || 0) + Number(row.netContribution || 0)
         })
       })
+      const positions = new Map()
+      Object.entries(this.result.positions || {}).forEach(([rawSymbol, row]) => {
+        const symbol = normalizeTradeReviewSymbol(rawSymbol)
+        if (!symbol || !row || typeof row !== 'object') return
+        positions.set(symbol, row)
+      })
       const snapshots = this.result.reviewCandles && typeof this.result.reviewCandles === 'object'
         ? this.result.reviewCandles
         : {}
       return this.reviewSymbols.map(symbol => {
-        const trades = this.tradeRows.filter(row => String((row && row.symbol) || '') === symbol)
+        const trades = this.tradeRows.filter(row => normalizeTradeReviewSymbol(row && row.symbol) === symbol)
         const attr = attributed.get(symbol) || {}
+        const hasAttribution = attributed.has(symbol)
+        const position = positions.get(symbol) || {}
+        const positionQuantity = Number(position.amount !== undefined ? position.amount : position.quantity) || 0
+        const hasOpenPosition = Math.abs(positionQuantity) > 1e-12
         const tradeProfit = trades.reduce((sum, row) => sum + Number((row && row.profit) || 0), 0)
-        const attributedProfit = Number(attr.realizedProfit || 0) + Number(attr.unrealizedProfit || 0)
+        const unrealizedProfit = Number(attr.unrealizedProfit || 0)
+        const attributedProfit = Number(attr.realizedProfit || 0) + unrealizedProfit
         const wins = trades.filter(row => Number((row && row.profit) || 0) > 0).length
         const snapshotKey = Object.keys(snapshots).find(key => normalizeTradeReviewSymbol(key) === symbol)
         const snapshot = snapshots[symbol] || (snapshotKey ? snapshots[snapshotKey] : null)
@@ -499,10 +1021,16 @@ export default {
           symbol,
           trades: trades.length,
           winRate: trades.length ? wins / trades.length * 100 : 0,
-          profit: trades.length ? tradeProfit : attributedProfit,
+          profit: hasAttribution ? attributedProfit : tradeProfit,
+          unrealizedProfit,
+          positionQuantity,
+          hasOpenPosition,
           hasSnapshot: Boolean(snapshot && Array.isArray(snapshot.candles) && snapshot.candles.length)
         }
       }).sort((left, right) => right.profit - left.profit || right.trades - left.trades || left.symbol.localeCompare(right.symbol))
+    },
+    activeContributionRow () {
+      return this.portfolioContributionRows.find(item => item.symbol === this.effectiveReviewSymbol) || null
     },
     reviewAggregate () {
       return buildAggregateTradeReview(
@@ -511,6 +1039,7 @@ export default {
       )
     },
     reviewProfit () {
+      if (this.isPortfolioStrategy && this.activeContributionRow) return this.activeContributionRow.profit
       return this.reviewTrades.reduce((sum, trade) => sum + Number((trade && trade.profit) || 0), 0)
     },
     reviewDateRange () {
@@ -576,6 +1105,7 @@ export default {
     rebalanceColumns () {
       return [
         { title: this.$t('strategyV2.backtest.time'), dataIndex: 'time', width: 170, customRender: this.formatDate },
+        { title: this.$t('strategyV2.backtest.recordType'), dataIndex: 'recordType', width: 130, customRender: (value, row) => this.formatRebalanceType(value, row) },
         { title: this.$t('strategyV2.backtest.targetWeights'), dataIndex: 'targetWeights', width: 240, customRender: this.formatWeights },
         { title: this.$t('strategyV2.backtest.actualWeights'), dataIndex: 'actualWeights', width: 240, customRender: this.formatWeights },
         { title: this.$t('strategyV2.backtest.turnover'), dataIndex: 'turnover', customRender: this.formatRate },
@@ -608,7 +1138,7 @@ export default {
         { title: this.$t('trading-assistant.costs.closingCommission'), dataIndex: 'exit_commission', customRender: value => this.formatNumber(value, 4) },
         { title: this.$t(this.hasGridMatchedTrades ? 'strategyV2.backtest.gridMatchedProfit' : 'backtest-center.tradeColumns.profit'), dataIndex: 'profit', customRender: value => this.$createElement('span', { class: ['trade-profit', this.profitTone(value)] }, this.formatSignedNumber(value)) },
         { title: this.$t('backtest-center.tradeColumns.balance'), dataIndex: 'balance', customRender: value => this.formatNumber(value) },
-        { title: this.$t('backtest-center.tradeColumns.closeReason'), dataIndex: 'close_reason', width: 150 }
+        { title: this.$t('backtest-center.tradeColumns.closeReason'), dataIndex: 'close_reason', width: 150, customRender: this.formatProtectionReason }
       ]
       if (this.hasGridMatchedTrades) {
         columns.splice(8, 0, {
@@ -631,6 +1161,7 @@ export default {
         { title: this.$t('strategyV2.backtest.signalTime'), dataIndex: 'signal_time', width: 165, customRender: this.formatDate },
         { title: this.$t('strategyV2.backtest.fillTime'), dataIndex: 'time', width: 165, customRender: this.formatDate },
         { title: this.$t('backtest-center.symbol'), dataIndex: 'symbol', width: 165 },
+        { title: this.$t('strategyV2.backtest.executionType'), dataIndex: 'type', width: 145, customRender: this.formatExecutionType },
         { title: this.$t('strategyV2.backtest.side'), dataIndex: 'side', width: 70 },
         { title: this.$t('backtest-center.quantity'), dataIndex: 'quantity', customRender: value => this.formatNumber(value, 6) },
         { title: this.$t('backtest-center.price'), dataIndex: 'price', customRender: value => this.formatNumber(value, 4) },
@@ -638,6 +1169,17 @@ export default {
         { title: this.$t('backtest-center.commission'), dataIndex: 'commission', customRender: value => this.formatNumber(value, 4) },
         { title: this.$t('strategyV2.backtest.orderStatusLabel'), dataIndex: 'status' },
         { title: this.$t('strategyV2.backtest.reason'), dataIndex: 'reason', width: 145 }
+      ]
+    },
+    protectionColumns () {
+      return [
+        { title: this.$t('strategyV2.backtest.time'), dataIndex: 'time', width: 170, customRender: this.formatDate },
+        { title: this.$t('backtest-center.symbol'), dataIndex: 'symbol', width: 180 },
+        { title: this.$t('strategyV2.backtest.side'), dataIndex: 'side', width: 90 },
+        { title: this.$t('strategyV2.backtest.reason'), dataIndex: 'reason', width: 150, customRender: this.formatProtectionReason },
+        { title: this.$t('strategyV2.backtest.protectionTriggerPrice'), dataIndex: 'triggerPrice', customRender: value => this.formatNumber(value, 6) },
+        { title: this.$t('strategyV2.backtest.protectionFillReferencePrice'), dataIndex: 'fillReferencePrice', customRender: value => this.formatNumber(value, 6) },
+        { title: this.$t('strategyV2.backtest.protectionExitFraction'), dataIndex: 'exitFraction', customRender: this.formatRate }
       ]
     },
     attributionColumns () {
@@ -665,9 +1207,10 @@ export default {
     }
   },
   watch: {
-    result: { deep: true, handler () { this.syncReviewSymbol(); this.$nextTick(this.renderChart) } },
+    result: { deep: true, handler () { if (!this.logScaleAvailable) this.equityScale = 'value'; this.syncReviewSymbol(); this.$nextTick(this.renderChart) } },
     effectiveReviewSymbol () { this.$nextTick(this.renderReviewMarkers) },
-    isDark () { this.$nextTick(this.renderChart) }
+    isDark () { this.$nextTick(this.renderChart) },
+    equityScale () { this.$nextTick(this.renderChart) }
   },
   mounted () { this.syncReviewSymbol(); this.renderChart(); window.addEventListener('resize', this.resizeChart) },
   beforeDestroy () {
@@ -677,6 +1220,49 @@ export default {
     if (this.chart) this.chart.dispose()
   },
   methods: {
+    joinHelpText (...items) {
+      return items.filter(item => typeof item === 'string' && item.trim()).join(' · ')
+    },
+    formatChartAxisTick (value, rangeMilliseconds) {
+      const timestamp = timestampMillisecondsUtc(value)
+      if (!Number.isFinite(timestamp)) return ''
+      const dayMilliseconds = 24 * 60 * 60 * 1000
+      const locale = String((this.$i18n && this.$i18n.locale) || 'en-US')
+      const options = rangeMilliseconds >= 730 * dayMilliseconds
+        ? { year: 'numeric', month: 'short' }
+        : rangeMilliseconds >= 120 * dayMilliseconds
+          ? { year: '2-digit', month: 'short' }
+          : rangeMilliseconds >= 3 * dayMilliseconds
+            ? { month: 'short', day: 'numeric' }
+            : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }
+      const format = activeLocale => new Intl.DateTimeFormat(activeLocale, { ...options, timeZone: 'UTC' }).format(new Date(timestamp))
+      try {
+        return format(locale)
+      } catch (error) {
+        return format('en-US')
+      }
+    },
+    formatInstrumentSpec (instrument) {
+      if (!instrument || !instrument.symbol) return '-'
+      const market = String(instrument.market || '')
+      const symbol = String(instrument.symbol || '')
+      if (market.toLowerCase() !== 'crypto') return market ? `${market}:${symbol}` : symbol
+      const exchange = String(instrument.exchange_id || instrument.exchangeId || '')
+      const marketType = String(instrument.market_type || instrument.marketType || '')
+      const suffix = exchange
+        ? `@${exchange}${marketType ? `:${marketType}` : ''}`
+        : (marketType ? `@${marketType}` : '')
+      return `${market || 'Crypto'}:${symbol}${suffix}`
+    },
+    handleEquityScaleChange (event) {
+      const value = event && event.target && event.target.value
+      if (value === 'value' || (value === 'log' && this.logScaleAvailable)) this.equityScale = value
+    },
+    sampleReviewRows (rows, limit) {
+      if (!Array.isArray(rows) || rows.length <= limit) return rows || []
+      const step = (rows.length - 1) / (limit - 1)
+      return Array.from({ length: limit }, (_, index) => rows[Math.round(index * step)])
+    },
     renderChart () {
       const curve = this.result.equityCurve || []
       if (!this.$refs.chart || !curve.length) return
@@ -691,6 +1277,7 @@ export default {
       const base = this.initialCapital > 0 ? this.initialCapital : (firstValue > 0 ? firstValue : 1)
       let peak = base
       const normalized = curve.map(item => [timestampMillisecondsUtc(item.time), Number(item.value) / base * 100])
+      const chartRangeMilliseconds = Math.max(0, normalized[normalized.length - 1][0] - normalized[0][0])
       const drawdown = curve.map(item => {
         const value = Number(item.value)
         peak = Math.max(peak, value)
@@ -703,54 +1290,94 @@ export default {
       const benchmarkRaw = this.benchmarkCurveRows
       const benchmarkBase = benchmarkRaw.length ? Number(benchmarkRaw[0].value || 1) : 1
       const benchmark = benchmarkRaw.map(item => [timestampMillisecondsUtc(item.time), Number(item.value) / benchmarkBase * 100])
-      const cash = curve.map(item => [timestampMillisecondsUtc(item.time), Number(item.cash || 0)])
-      const longExposure = curve.map(item => {
-        const gross = Number(item.grossExposure || 0)
-        const net = Number(item.netExposure || 0)
-        return [timestampMillisecondsUtc(item.time), Math.max(0, (gross + net) / 2) * 100]
+      const equityAxisType = this.equityScale === 'log' && this.logScaleAvailable ? 'log' : 'value'
+      const equityAxisValues = [...normalized, ...benchmark]
+        .map(item => Number(item[1]))
+        .filter(value => Number.isFinite(value) && value > 0)
+      const equityAxisMinimum = equityAxisValues.length ? Math.min(...equityAxisValues) : 1
+      const equityAxisMaximum = equityAxisValues.length ? Math.max(...equityAxisValues) : 100
+      const equityAxisSpan = Math.max(equityAxisMaximum - equityAxisMinimum, equityAxisMaximum * 0.01)
+      const equityAxisPadding = equityAxisSpan * 0.08
+      const equityAxisBounds = equityAxisType === 'log'
+        ? {
+            min: Math.max(Number.MIN_VALUE, equityAxisMinimum - equityAxisPadding),
+            max: equityAxisMaximum + equityAxisPadding
+          }
+        : {}
+      const grossExposure = curve.map(item => [timestampMillisecondsUtc(item.time), Number(item.grossExposure || 0) * 100])
+      const netExposure = curve.map(item => [timestampMillisecondsUtc(item.time), Number(item.netExposure || 0) * 100])
+      const cashAllocation = curve.map(item => {
+        const equity = Number(item.value || 0)
+        const cash = Number(item.cash || 0)
+        return [timestampMillisecondsUtc(item.time), equity > 0 ? cash / equity * 100 : null]
       })
-      const shortExposure = curve.map(item => {
-        const gross = Number(item.grossExposure || 0)
-        const net = Number(item.netExposure || 0)
-        return [timestampMillisecondsUtc(item.time), -Math.max(0, (gross - net) / 2) * 100]
-      })
-      const maxExposure = [...longExposure, ...shortExposure].reduce((maximum, item) => Math.max(maximum, Math.abs(item[1])), 0)
+      const maxExposure = [...grossExposure, ...netExposure, ...cashAllocation].reduce((maximum, item) => {
+        const value = Number(item[1])
+        return Number.isFinite(value) ? Math.max(maximum, Math.abs(value)) : maximum
+      }, 0)
       const exposureLimit = Math.max(100, Math.ceil(maxExposure / 25) * 25)
       const text = this.isDark ? '#8c8c8c' : '#64748b'
-      const grid = this.isDark ? '#242424' : '#e8edf3'
+      const strongText = this.isDark ? '#d4d4d4' : '#334155'
+      const grid = this.isDark ? '#282828' : '#e7ebf0'
+      const panel = this.isDark ? '#121212' : '#fbfcfd'
+      const panelQuiet = this.isDark ? '#101010' : '#f8fafc'
+      const strategyColor = this.isDark ? '#2dd4bf' : '#0f9d8a'
+      const benchmarkColor = this.isDark ? '#94a3b8' : '#7b8798'
+      const drawdownColor = this.isDark ? '#fb7185' : '#e45461'
+      const grossColor = this.isDark ? '#4ade80' : '#22a65a'
+      const netColor = this.isDark ? '#60a5fa' : '#2563eb'
+      const cashColor = this.isDark ? '#737373' : '#9aa4b2'
       const strategyName = this.$t('strategyV2.backtest.strategyNormalized')
       const benchmarkName = this.$t('strategyV2.backtest.benchmarkNormalized')
       const drawdownName = this.$t('strategyV2.backtest.drawdown')
-      const longExposureName = this.$t('strategyV2.backtest.longExposure')
-      const shortExposureName = this.$t('strategyV2.backtest.shortExposure')
-      const cashName = this.$t('strategyV2.backtest.ledgerCash')
-      const percentageSeries = new Set([drawdownName, longExposureName, shortExposureName])
+      const grossExposureName = this.$t('strategyV2.backtest.grossExposure')
+      const netExposureName = this.$t('strategyV2.backtest.netExposure')
+      const cashAllocationName = this.$t('strategyV2.backtest.cashAllocation')
+      const percentageSeries = new Set([drawdownName, grossExposureName, netExposureName, cashAllocationName])
       const formatTooltipValue = item => {
         const rawValue = Array.isArray(item.value) ? item.value[1] : item.value
         const value = Number(rawValue)
         if (!Number.isFinite(value)) return '-'
         if (percentageSeries.has(item.seriesName)) return `${value.toFixed(2)}%`
-        if (item.seriesName === cashName) return this.formatNumber(value, 2)
         return value.toFixed(2)
       }
       this.chart.setOption({
-        animationDuration: 260,
-        color: ['#17b3a3', '#f5a623', '#ff5a64', '#22c55e', '#f43f5e', '#94a3b8'],
-        legend: {
-          top: 6,
-          left: 8,
-          right: 8,
-          itemGap: 16,
-          selected: { [cashName]: false },
-          textStyle: { color: text }
-        },
+        animationDuration: 180,
+        animationEasing: 'cubicOut',
+        color: [strategyColor, benchmarkColor, drawdownColor, grossColor, netColor, cashColor],
+        legend: [
+          {
+            type: 'plain',
+            data: [strategyName, benchmarkName],
+            top: 4,
+            left: 54,
+            itemWidth: 16,
+            itemHeight: 6,
+            itemGap: 14,
+            textStyle: { color: strongText, fontSize: 10, fontWeight: 500 }
+          },
+          {
+            type: 'plain',
+            data: [grossExposureName, netExposureName, cashAllocationName],
+            top: '71.5%',
+            right: 64,
+            itemWidth: 14,
+            itemHeight: 6,
+            itemGap: 10,
+            textStyle: { color: strongText, fontSize: 10, fontWeight: 500 }
+          }
+        ],
         tooltip: {
           trigger: 'axis',
           confine: true,
-          axisPointer: { type: 'cross', snap: true },
+          transitionDuration: 0,
+          axisPointer: { type: 'line', snap: true, lineStyle: { color: cashColor, type: 'dashed', width: 1, opacity: 0.8 } },
           backgroundColor: this.isDark ? 'rgba(14,14,14,.98)' : '#fff',
           borderColor: grid,
-          textStyle: { color: this.isDark ? '#f5f5f5' : '#1f2937' },
+          borderWidth: 1,
+          padding: [8, 10],
+          textStyle: { color: this.isDark ? '#f5f5f5' : '#1f2937', fontSize: 11, lineHeight: 18 },
+          extraCssText: this.isDark ? 'box-shadow:0 8px 24px rgba(0,0,0,.32);border-radius:6px' : 'box-shadow:0 8px 24px rgba(15,23,42,.12);border-radius:6px',
           formatter: values => {
             const items = Array.isArray(values) ? values : [values]
             const first = items.find(item => Array.isArray(item.value))
@@ -761,25 +1388,34 @@ export default {
         },
         axisPointer: { link: [{ xAxisIndex: [0, 1, 2] }] },
         grid: [
-          { left: 58, right: 56, top: 58, height: 184 },
-          { left: 58, right: 56, top: 278, height: 74 },
-          { left: 58, right: 56, top: 388, height: 76 }
+          { show: true, left: 54, right: 64, top: '11%', height: '39%', borderWidth: 0, backgroundColor: panel },
+          { show: true, left: 54, right: 64, top: '55%', height: '14%', borderWidth: 0, backgroundColor: panelQuiet },
+          { show: true, left: 54, right: 64, top: '75%', height: '16%', borderWidth: 0, backgroundColor: panelQuiet }
         ],
-        xAxis: [0, 1, 2].map((value, index) => ({ type: 'time', gridIndex: index, axisLabel: { show: index === 2, color: text }, axisLine: { lineStyle: { color: grid } }, splitLine: { show: false } })),
+        xAxis: [0, 1, 2].map((value, index) => ({
+          type: 'time',
+          gridIndex: index,
+          axisLabel: { show: index === 2, color: text, fontSize: 10, margin: 9, hideOverlap: true, formatter: value => this.formatChartAxisTick(value, chartRangeMilliseconds) },
+          axisLine: { show: false },
+          axisTick: { show: false },
+          splitLine: { show: false }
+        })),
         yAxis: [
-          { type: 'value', gridIndex: 0, scale: true, name: this.$t('strategyV2.backtest.normalizedBase'), nameTextStyle: { color: text }, axisLabel: { color: text }, splitLine: { lineStyle: { color: grid, type: 'dashed' } } },
-          { type: 'value', gridIndex: 1, max: 0, name: this.$t('strategyV2.backtest.drawdown'), nameTextStyle: { color: text }, axisLabel: { color: text, formatter: '{value}%' }, splitLine: { lineStyle: { color: grid, type: 'dashed' } } },
-          { type: 'value', gridIndex: 2, min: -exposureLimit, max: exposureLimit, name: this.$t('strategyV2.backtest.positionExposure'), nameTextStyle: { color: text }, axisLabel: { color: text, formatter: '{value}%' }, splitLine: { lineStyle: { color: grid, type: 'dashed' } } },
-          { type: 'value', gridIndex: 2, position: 'right', name: this.$t('strategyV2.backtest.ledgerCash'), nameTextStyle: { color: text }, axisLabel: { color: text }, splitLine: { show: false } }
+          { type: equityAxisType, ...equityAxisBounds, logBase: 10, gridIndex: 0, scale: true, splitNumber: 4, name: this.$t('strategyV2.backtest.normalizedBase'), nameGap: 10, nameTextStyle: { color: strongText, fontSize: 10, fontWeight: 500, align: 'left' }, axisLabel: { color: text, fontSize: 10, formatter: value => equityAxisType === 'log' ? Number(value).toFixed(2) : value }, axisLine: { show: false }, axisTick: { show: false }, splitLine: { lineStyle: { color: grid, width: 1, type: 'dashed', opacity: 0.8 } } },
+          { type: 'value', gridIndex: 1, max: 0, splitNumber: 3, name: this.$t('strategyV2.backtest.drawdown'), nameGap: 10, nameTextStyle: { color: strongText, fontSize: 10, fontWeight: 500, align: 'left' }, axisLabel: { color: text, fontSize: 10, formatter: '{value}%' }, axisLine: { show: false }, axisTick: { show: false }, splitLine: { lineStyle: { color: grid, width: 1, type: 'dashed', opacity: 0.72 } } },
+          { type: 'value', gridIndex: 2, min: -exposureLimit, max: exposureLimit, splitNumber: 2, name: this.$t('strategyV2.backtest.positionExposure'), nameGap: 10, nameTextStyle: { color: strongText, fontSize: 10, fontWeight: 500, align: 'left' }, axisLabel: { color: text, fontSize: 10, formatter: '{value}%' }, axisLine: { show: false }, axisTick: { show: false }, splitLine: { lineStyle: { color: grid, width: 1, type: 'dashed', opacity: 0.72 } } }
         ],
-        dataZoom: [{ type: 'inside', xAxisIndex: [0, 1, 2], filterMode: 'none' }, { type: 'slider', xAxisIndex: [0, 1, 2], bottom: 0, height: 22, showDetail: false }],
+        dataZoom: [
+          { type: 'inside', xAxisIndex: [0, 1, 2], filterMode: 'none' },
+          { type: 'slider', xAxisIndex: [0, 1, 2], bottom: 4, height: 12, showDetail: false, showDataShadow: false, brushSelect: false, borderColor: 'transparent', backgroundColor: this.isDark ? '#1a1a1a' : '#eef2f5', fillerColor: this.isDark ? 'rgba(45,212,191,.16)' : 'rgba(15,157,138,.12)', handleSize: '80%', handleStyle: { color: strategyColor, borderColor: strategyColor, borderWidth: 0 } }
+        ],
         series: [
-          { name: strategyName, type: 'line', data: normalized, xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, lineStyle: { width: 2.2 }, areaStyle: { opacity: 0.06 } },
-          { name: benchmarkName, type: 'line', data: benchmark, xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, lineStyle: { width: 1.6, type: 'dashed' } },
-          { name: drawdownName, type: 'line', data: drawdown, xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, areaStyle: { opacity: 0.22 }, lineStyle: { width: 1.4 } },
-          { name: longExposureName, type: 'line', data: longExposure, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, step: 'end', sampling: 'lttb', lineStyle: { width: 1.2, color: '#22c55e' }, areaStyle: { opacity: 0.2, color: '#22c55e' }, markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { width: 1, color: grid }, data: [{ yAxis: 0 }] } },
-          { name: shortExposureName, type: 'line', data: shortExposure, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, step: 'end', sampling: 'lttb', lineStyle: { width: 1.2, color: '#f43f5e' }, areaStyle: { opacity: 0.2, color: '#f43f5e' } },
-          { name: cashName, type: 'line', data: cash, xAxisIndex: 2, yAxisIndex: 3, showSymbol: false, sampling: 'lttb', lineStyle: { width: 1.2, type: 'dotted', color: '#94a3b8' } }
+          { name: strategyName, type: 'line', data: normalized, xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: 0.08, sampling: 'lttb', lineStyle: { width: 2.4, color: strategyColor }, areaStyle: { opacity: 0.055, color: strategyColor }, endLabel: { show: true, color: strategyColor, fontSize: 10, fontWeight: 600, formatter: params => Number(params.value[1]).toFixed(1) }, labelLayout: { moveOverlap: 'shiftY' }, markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { width: 1, color: grid, type: 'dashed' }, data: [{ yAxis: 100 }] }, emphasis: { lineStyle: { width: 3 } } },
+          { name: benchmarkName, type: 'line', data: benchmark, xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: 0.08, sampling: 'lttb', lineStyle: { width: 1.4, type: 'dashed', color: benchmarkColor }, endLabel: { show: true, color: benchmarkColor, fontSize: 10, fontWeight: 600, formatter: params => Number(params.value[1]).toFixed(1) }, labelLayout: { moveOverlap: 'shiftY' }, emphasis: { lineStyle: { width: 2 } } },
+          { name: drawdownName, type: 'line', data: drawdown, xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, smooth: 0.05, sampling: 'lttb', areaStyle: { opacity: 0.13, color: drawdownColor }, lineStyle: { width: 1.35, color: drawdownColor } },
+          { name: grossExposureName, type: 'line', data: grossExposure, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, step: 'end', sampling: 'lttb', lineStyle: { width: 1.35, color: grossColor }, areaStyle: { opacity: 0.045, color: grossColor }, markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { width: 1, color: grid }, data: [{ yAxis: 0 }] } },
+          { name: netExposureName, type: 'line', data: netExposure, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, step: 'end', sampling: 'lttb', lineStyle: { width: 1.35, color: netColor } },
+          { name: cashAllocationName, type: 'line', data: cashAllocation, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, step: 'end', sampling: 'lttb', lineStyle: { width: 1.35, type: 'dotted', color: cashColor }, emphasis: { lineStyle: { width: 2 } } }
         ]
       }, true)
     },
@@ -799,8 +1435,8 @@ export default {
         component.clearBacktestOverlays()
         const candleRows = typeof chart.getDataList === 'function' ? chart.getDataList() : this.reviewRows
         buildTradeReviewMarkers({
-          executions: this.reviewExecutions,
-          trades: this.reviewTrades,
+          executions: this.reviewMarkerExecutions,
+          trades: this.reviewMarkerTrades,
           symbol: this.effectiveReviewSymbol,
           candleRows
         }).forEach(marker => {
@@ -865,14 +1501,84 @@ export default {
       const translated = this.$t(key)
       return translated === key ? String(value) : translated
     },
+    formatProtectionReason (value) {
+      if (!value) return '-'
+      const key = `strategyV2.backtest.recordReason.${value}`
+      const translated = this.$t(key)
+      return translated === key ? String(value) : translated
+    },
+    formatExecutionType (value) {
+      if (!value) return '-'
+      const keys = {
+        open_long: 'dashboard.indicator.backtest.tradeDetailOpenLong',
+        add_long: 'dashboard.indicator.backtest.tradeDetailAddLong',
+        reduce_long: 'dashboard.indicator.backtest.tradeDetailReduceLong',
+        close_long: 'dashboard.indicator.backtest.tradeDetailCloseLong',
+        open_short: 'dashboard.indicator.backtest.tradeDetailOpenShort',
+        add_short: 'dashboard.indicator.backtest.tradeDetailAddShort',
+        reduce_short: 'dashboard.indicator.backtest.tradeDetailReduceShort',
+        close_short: 'dashboard.indicator.backtest.tradeDetailCloseShort'
+      }
+      const key = keys[String(value).toLowerCase()]
+      if (!key) return String(value).replace(/_/g, ' ')
+      const translated = this.$t(key)
+      return translated === key ? String(value).replace(/_/g, ' ') : translated
+    },
+    formatRebalanceType (value, row) {
+      const type = value || 'rebalance'
+      const reasons = Array.isArray(row && row.reasons) ? row.reasons : []
+      const reason = type === 'protection' && reasons.length === 1 ? reasons[0] : ''
+      const reasonKey = reason ? `strategyV2.backtest.recordReason.${reason}` : ''
+      const typeKey = `strategyV2.backtest.recordType.${type}`
+      const label = reasonKey && this.$te(reasonKey) ? this.$t(reasonKey) : this.$t(typeKey)
+      const color = { protection: 'orange', liquidation: 'red', rebalance: 'blue' }[type] || 'default'
+      return this.$createElement('a-tag', { props: { color } }, label)
+    },
     formatPercent (value, signed = true) { const number = Number(value || 0); return `${signed && number > 0 ? '+' : ''}${number.toFixed(2)}%` },
     formatPercentagePointValue (value) { const number = Number(value || 0); return `${number > 0 ? '+' : ''}${number.toFixed(2)}` },
     formatNullablePercent (value, signed = true) { return value === null || value === undefined ? '-' : this.formatPercent(value, signed) },
     formatRate (value) { return `${(Number(value || 0) * 100).toFixed(2)}%` },
+    hasMetricValue (value) { return value !== null && value !== undefined && Number.isFinite(Number(value)) },
+    formatMetricNumber (value, digits = 2) {
+      if (!this.hasMetricValue(value)) return '-'
+      const number = Number(value)
+      return `${number > 0 ? '+' : ''}${number.toFixed(digits)}`
+    },
+    formatMetricRate (value, signed = true) {
+      if (!this.hasMetricValue(value)) return '-'
+      const number = Number(value) * 100
+      return `${signed && number > 0 ? '+' : ''}${number.toFixed(2)}%`
+    },
+    formatMetricMultiple (value) {
+      if (!this.hasMetricValue(value)) return '-'
+      return `${Number(value).toFixed(2)}×`
+    },
+    formatDurationDays (value) {
+      if (!this.hasMetricValue(value)) return '-'
+      return this.$t('strategyV2.backtest.riskMetrics.days', { count: Number(value).toFixed(2) })
+    },
+    benchmarkMetricStatus (status, value) {
+      const normalizedStatus = status || (this.hasMetricValue(value) ? 'available' : 'unavailable')
+      const key = `strategyV2.backtest.benchmarkMetrics.status.${normalizedStatus}`
+      return this.$te(key) ? this.$t(key) : this.$t('strategyV2.backtest.benchmarkMetrics.status.unavailable')
+    },
+    tailRiskMetricStatus (status, value) {
+      const normalizedStatus = status || (this.hasMetricValue(value) ? 'available' : 'unavailable')
+      const key = `strategyV2.backtest.riskMetrics.tailStatus.${normalizedStatus}`
+      return this.$te(key) ? this.$t(key) : this.$t('strategyV2.backtest.riskMetrics.tailStatus.unavailable')
+    },
+    thresholdRatioTone (value) {
+      if (!this.hasMetricValue(value)) return ''
+      return Number(value) >= 1 ? 'positive' : 'negative'
+    },
+    metricTone (value) {
+      if (!this.hasMetricValue(value)) return ''
+      return this.profitTone(value)
+    },
     formatNumber (value, digits = 2) { const number = Number(value || 0); return Number.isFinite(number) ? number.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '-' },
     formatNullableNumber (value, digits = 2) { return value === null || value === undefined ? '-' : this.formatNumber(value, digits) },
     formatSignedNumber (value, digits = 2) { const number = Number(value || 0); return `${number > 0 ? '+' : ''}${this.formatNumber(number, digits)}` },
-    formatWeights (value) { return Object.entries(value || {}).map(([symbol, weight]) => `${symbol.split(':').pop().split('@')[0]} ${this.formatRate(weight)}`).join(' · ') || '-' },
+    formatWeights (value) { return formatVisibleWeights(value, this.formatRate) },
     profitTone (value) { const number = Number(value || 0); return number > 0 ? 'positive' : number < 0 ? 'negative' : 'neutral' },
     signedCell (value) { return this.$createElement('span', { class: this.profitTone(value) }, this.formatSignedNumber(value)) },
     signedPercentCell (value) { return this.$createElement('span', { class: this.profitTone(value) }, this.formatPercent(Number(value || 0) * 100)) },
@@ -882,68 +1588,112 @@ export default {
 </script>
 
 <style lang="less" scoped>
-.portfolio-result { display: flex; min-width: 0; flex-direction: column; }
+.portfolio-result { --type-caption: 10px; --type-body: 11px; --type-metric: 12px; --type-title: 14px; --type-hero: 20px; --section-accent: var(--primary-color, #1890ff); display: flex; min-width: 0; flex-direction: column; font-family: inherit; font-size: var(--type-body); line-height: 1.4; font-variant-numeric: tabular-nums; container-type: inline-size; }
+.portfolio-result h3, .portfolio-result h4, .portfolio-result strong { font-weight: 600; }
 .result-trustbar { order: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; padding: 8px 10px; border: 1px solid; border-radius: 7px; }
 .result-trustbar > div { display: flex; align-items: center; gap: 8px; }
-.result-trustbar span { color: #64748b; font-size: 12px; }
+.result-trustbar span { color: #64748b; font-size: var(--type-body); }
 .result-trustbar.is-success { border-color: #b7eb8f; background: #f6ffed; color: #3f8600; }
 .result-trustbar.is-warning { border-color: #ffe58f; background: #fffbe6; color: #ad6800; }
 .result-trustbar.is-error { border-color: #ffccc7; background: #fff2f0; color: #cf1322; }
 .liquidation-alert { order: 2; }
-.metrics-grid { order: 5; display: grid; grid-template-columns: repeat(6, minmax(112px, 1fr)); gap: 0; overflow: hidden; margin-top: 10px; border: 1px solid #e5e9ee; border-radius: 8px; }
+.metrics-grid { order: 3; display: grid; grid-template-columns: repeat(6, minmax(112px, 1fr)); gap: 0; overflow: hidden; margin-top: 10px; border: 1px solid #e5e9ee; border-radius: 8px; }
 .metric-card, .overview-card, .status-card { min-width: 0; padding: 11px 12px; border: 1px solid #edf0f4; border-radius: 8px; background: #f8fafc; }
 .metrics-grid .metric-card { border-width: 0 1px 0 0; border-radius: 0; background: #fbfcfd; }
 .metrics-grid .metric-card:last-child { border-right: 0; }
 .metric-card { display: flex; flex-direction: column; gap: 3px; }
-.metric-card span, .overview-card span, .status-card span { color: #7c8ca1; font-size: 11px; }
+.metric-card span, .overview-card span, .status-card span { color: #7c8ca1; font-size: var(--type-body); }
 .metric-label { display: inline-flex; align-items: center; gap: 5px; }
 .metric-label .anticon { cursor: help; }
-.metric-card strong { color: #20324a; font-size: 20px; font-variant-numeric: tabular-nums; }
+.metric-card strong { color: #20324a; font-size: var(--type-hero); }
 .positive { color: #16a34a !important; }
 .negative { color: #dc2626 !important; }
 .neutral { color: #94a3b8 !important; }
 .chart-card, .trade-review-card { margin-top: 10px; padding: 12px; border: 1px solid #e5e9ee; border-radius: 8px; background: #fff; }
-.assumption-strip { order: 3; }
-.trade-review-card { order: 4; }
-.chart-card { order: 6; }
-.result-tabs { order: 7; }
-.chart-heading { display: flex; justify-content: space-between; gap: 16px; }
-.chart-heading h3, .trade-review-heading h3 { margin: 0; color: #26364c; font-size: 14px; }
-.chart-heading span, .chart-legend-note { color: #7c8ca1; font-size: 11px; }
+.analysis-workspace { order: 4; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 10px; min-width: 0; margin-top: 8px; }
+.analysis-summary-column { order: 2; display: flex; min-width: 0; flex-direction: column; gap: 8px; }
+.benchmark-analysis-card { --analysis-accent: var(--primary-color, #1890ff); order: 4; margin-top: 8px; padding: 10px 12px; border: 1px solid #e5e9ee; border-radius: 8px; background: #fff; }
+.analysis-summary-column .benchmark-analysis-card { order: initial; margin-top: 0; padding: 7px 8px; }
+.analysis-summary-column .benchmark-analysis-heading { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; min-height: 0; }
+.analysis-summary-column .benchmark-analysis-title { grid-row: 1; grid-column: 1; }
+.analysis-summary-column .benchmark-analysis-heading h3 { font-size: var(--type-title); line-height: 1.3; }
+.analysis-summary-column .benchmark-analysis-meta { grid-row: 1; grid-column: 2; flex-wrap: nowrap; justify-content: flex-end; gap: 3px; }
+.analysis-summary-column .benchmark-analysis-meta /deep/ .ant-tag { height: 20px; margin-right: 0; padding: 0 5px; font-size: var(--type-caption); font-weight: 500; line-height: 18px; white-space: nowrap; }
+.analysis-summary-column .benchmark-analysis-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 5px; }
+.analysis-summary-column .benchmark-analysis-subheading { margin-top: 5px; padding-top: 4px; font-size: var(--type-body); }
+.analysis-summary-column .benchmark-analysis-grid--advanced { margin-top: 4px; }
+.analysis-summary-column .benchmark-analysis-metric { align-items: center; gap: 0 6px; min-height: 38px; box-sizing: border-box; padding: 0 8px; border-radius: 4px; }
+.analysis-summary-column .benchmark-analysis-metric > span { align-self: center; font-size: var(--type-caption); line-height: 1.2; }
+.analysis-summary-column .benchmark-analysis-metric .anticon { margin-left: 2px; }
+.analysis-summary-column .benchmark-analysis-metric strong { grid-row: 1; align-self: center; font-size: var(--type-metric); line-height: 1.2; }
+.analysis-workspace .chart-card { order: 1; display: flex; min-width: 0; overflow: hidden; flex-direction: column; margin-top: 0; padding: 0; }
+.analysis-workspace .portfolio-chart { flex: 1; min-height: 440px; height: auto; }
+.risk-analysis-card { --analysis-accent: var(--primary-color, #1890ff); }
+.benchmark-analysis-heading { display: grid; grid-template-columns: minmax(190px, .7fr) minmax(420px, 1.3fr); gap: 8px 14px; align-items: center; min-height: 40px; }
+.benchmark-analysis-title { grid-row: 1; grid-column: 1; min-width: 0; }
+.benchmark-analysis-heading h3 { margin: 0; color: #20324a; font-size: var(--type-title); }
+.benchmark-analysis-meta { display: flex; grid-row: 1; grid-column: 2; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; margin-left: 0; }
+.benchmark-analysis-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 9px; }
+.benchmark-analysis-subheading { display: flex; align-items: center; gap: 5px; margin: 10px 0 0; padding-top: 9px; border-top: 1px solid #e5edf6; color: #334155; font-size: var(--type-body); }
+.benchmark-analysis-grid--advanced { margin-top: 6px; }
+.benchmark-analysis-metric { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; min-width: 0; padding: 7px 9px; border: 1px solid #e5edf6; border-radius: 6px; background: rgba(255, 255, 255, .86); }
+.benchmark-analysis-metric > span { overflow: hidden; color: #64748b; font-size: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
+.benchmark-analysis-metric .anticon { margin-left: 4px; cursor: help; }
+.benchmark-analysis-metric strong { grid-row: 1 / 3; grid-column: 2; align-self: center; color: #20324a; font-size: var(--type-metric); }
+.benchmark-analysis-meta /deep/ .analysis-accent-tag { border-color: color-mix(in srgb, var(--analysis-accent) 34%, transparent); color: var(--analysis-accent); background: color-mix(in srgb, var(--analysis-accent) 8%, transparent); }
+.chart-card { order: 5; }
+.trade-review-card { order: 6; }
+.assumption-strip { order: 7; }
+.result-tabs { order: 8; }
+.chart-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; padding: 8px 12px; border-bottom: 1px solid #edf0f4; background: #fff; }
+.chart-title-group { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.chart-context { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: #718096; font-size: var(--type-caption); line-height: 1.25; }
+.chart-context span { position: relative; white-space: nowrap; }
+.chart-context span + span::before { position: absolute; left: -7px; color: #c2cad4; content: '·'; }
+.chart-scale-toggle { display: inline-flex; flex: none; padding: 2px; border: 1px solid #d9e0e8; border-radius: 7px; background: #f5f7fa; }
+.chart-scale-toggle /deep/ .ant-radio-button-wrapper { height: 24px; padding: 0 10px; border: 0 !important; border-radius: 5px !important; background: transparent; box-shadow: none !important; color: #64748b; font-size: var(--type-caption); line-height: 24px; transition: color .15s ease, background-color .15s ease; }
+.chart-scale-toggle /deep/ .ant-radio-button-wrapper::before { display: none !important; }
+.chart-scale-toggle /deep/ .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) { background: var(--section-accent); box-shadow: none !important; color: #fff; }
+.chart-scale-toggle /deep/ .ant-radio-button-wrapper:focus-within { box-shadow: none !important; }
+.benchmark-analysis-heading h3, .chart-heading h3, .trade-review-heading h3 { display: flex; align-items: center; gap: 7px; margin: 0; color: #26364c; font-size: var(--type-title); font-weight: 600; line-height: 1.3; }
+.benchmark-analysis-heading h3::before, .chart-heading h3::before, .trade-review-heading h3::before { flex: none; width: 3px; height: 13px; border-radius: 2px; background: var(--section-accent); content: ''; }
+.section-help-icon { color: #8b99aa; font-size: 11px; font-weight: 400; cursor: help; transition: color .15s ease; }
+.section-help-icon:hover, .section-help-icon:focus { color: var(--section-accent); outline: none; }
 .trade-review-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.trade-review-heading span { color: #7c8ca1; font-size: 11px; }
 .review-symbol-select { min-width: 230px; }
 .portfolio-contribution-panel { margin-top: 12px; padding: 10px; border: 1px solid #edf0f4; border-radius: 8px; background: #fbfcfe; }
 .contribution-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.contribution-heading strong { color: #334155; font-size: 12px; }
-.contribution-heading span { color: #7c8ca1; font-size: 10px; }
+.contribution-heading strong { color: #334155; font-size: var(--type-metric); }
+.contribution-heading span { color: #7c8ca1; font-size: var(--type-caption); }
 .contribution-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; max-height: 250px; overflow: auto; }
 .contribution-item { display: grid; grid-template-columns: minmax(155px, 1.5fr) .62fr .7fr .85fr 18px; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 1px solid #e7ebf0; border-radius: 7px; outline: none; background: #fff; color: #334155; text-align: left; cursor: pointer; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
 .contribution-item:hover { border-color: #95de64; }
 .contribution-item.active { border-color: #52c41a; background: #f6ffed; box-shadow: 0 0 0 1px rgba(82,196,26,.08); }
 .contribution-item > span { min-width: 0; }
-.contribution-item small { display: block; color: #8b99aa; font-size: 9px; }
-.contribution-item b { display: block; overflow: hidden; color: #334155; font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.contribution-symbol { overflow: hidden; font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.contribution-item small { display: block; color: #8b99aa; font-size: var(--type-caption); }
+.contribution-item b { display: block; overflow: hidden; color: #334155; font-size: var(--type-body); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.contribution-symbol { display: flex; align-items: center; gap: 6px; overflow: hidden; font-size: var(--type-body); font-weight: 600; white-space: nowrap; }
+.contribution-symbol-text { overflow: hidden; text-overflow: ellipsis; }
+.open-position-tag { flex: none; margin: 0; padding: 0 5px; border-color: rgba(250, 173, 20, .32); border-radius: 999px; background: rgba(250, 173, 20, .08); color: #ad6800; font-size: var(--type-caption); font-weight: 500; line-height: 18px; }
 .contribution-item > .anticon { color: #52c41a; }
 .review-facts { display: grid; grid-template-columns: 1.25fr .7fr .7fr .8fr 1.8fr; gap: 8px; margin-top: 10px; }
 .review-facts div { min-width: 0; padding: 8px 10px; border-radius: 7px; background: #f8fafc; }
-.review-facts span { display: block; color: #7c8ca1; font-size: 10px; }
-.review-facts strong { display: block; overflow: hidden; color: #334155; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.review-facts span { display: block; color: #7c8ca1; font-size: var(--type-caption); }
+.review-facts strong { display: block; overflow: hidden; color: #334155; font-size: var(--type-metric); text-overflow: ellipsis; white-space: nowrap; }
 .inline-review-chart { width: 100%; height: 520px; margin-top: 10px; overflow: hidden; border-radius: 8px; }
 .review-snapshot-empty { margin: 16px 0 4px; padding: 28px 12px; border: 1px dashed #d9e2ec; border-radius: 8px; background: #fafcff; }
 .inline-review-chart /deep/ .chart-left { width: 100% !important; height: 100% !important; }
 .inline-review-chart /deep/ .kline-chart-container { height: auto !important; min-height: 0; }
-.portfolio-chart { width: 100%; height: 520px; }
+.portfolio-chart { width: 100%; height: 520px; background: #fbfcfd; }
 .assumption-strip, .overview-grid, .status-grid { display: grid; gap: 8px; margin-top: 12px; }
 .assumption-strip { grid-template-columns: repeat(8, minmax(104px, 1fr)); overflow: hidden; border: 1px solid #e5e9ee; border-radius: 8px; }
 .assumption-strip div { min-width: 0; padding: 8px 9px; border-right: 1px solid #e5e9ee; background: #f8fafc; }
 .assumption-strip div:last-child { border-right: 0; }
-.assumption-strip span { display: block; color: #7c8ca1; font-size: 11px; }
-.assumption-strip strong { display: block; color: #334155; font-size: 11px; }
+.assumption-strip span { display: block; color: #7c8ca1; font-size: var(--type-body); }
+.assumption-strip strong { display: block; color: #334155; font-size: var(--type-body); }
 .overview-grid { grid-template-columns: repeat(4, 1fr); }
 .overview-card, .status-card { display: flex; justify-content: space-between; align-items: center; }
-.overview-card strong, .status-card strong { font-size: 18px; }
+.overview-card strong, .status-card strong { font-size: var(--type-hero); }
 .status-grid { grid-template-columns: repeat(4, 1fr); }
 .status-card.status-partial { border-color: rgba(250, 173, 20, .45); }
 .status-card.status-deferred { border-color: rgba(24, 144, 255, .45); }
@@ -951,49 +1701,56 @@ export default {
 .result-tabs { margin-top: 10px; }
 .grid-accounting-alert { margin-bottom: 12px; }
 .completed-trades-table /deep/ .ant-table-body {
-  scrollbar-width: auto;
-  scrollbar-color: var(--primary-color, #52c41a) #e2e8f0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--qd-scrollbar-thumb, rgba(15, 23, 42, .22)) transparent;
 }
-.completed-trades-table /deep/ .ant-table-body::-webkit-scrollbar { width: 14px; height: 14px; }
+.completed-trades-table /deep/ .ant-table-body::-webkit-scrollbar { width: 6px; height: 6px; }
 .completed-trades-table /deep/ .ant-table-body::-webkit-scrollbar-track {
-  border-radius: 7px;
-  background: #e2e8f0;
+  background: transparent;
 }
 .completed-trades-table /deep/ .ant-table-body::-webkit-scrollbar-thumb {
   min-width: 72px;
-  border: 3px solid #e2e8f0;
-  border-radius: 7px;
-  background: var(--primary-color, #52c41a);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--qd-scrollbar-thumb, rgba(15, 23, 42, .22));
   background-clip: padding-box;
 }
 .completed-trades-table /deep/ .ant-table-body::-webkit-scrollbar-thumb:hover {
-  filter: brightness(.9);
+  background: var(--qd-scrollbar-thumb-hover, var(--primary-color, #1890ff));
+  background-clip: padding-box;
 }
 .audit-summary { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 12px; border-radius: 8px; }
 .audit-summary.passed { color: #52c41a; background: rgba(82, 196, 26, .08); }
 .audit-summary.failed { color: #ff4d4f; background: rgba(255, 77, 79, .08); }
 .audit-summary div { display: flex; flex-direction: column; }
-.audit-summary span { color: #7c8ca1; font-size: 11px; }
-.portfolio-result.theme-dark .metrics-grid, .portfolio-result.theme-dark .assumption-strip { border-color: #282b30; }
-.portfolio-result.theme-dark .metric-card, .portfolio-result.theme-dark .overview-card, .portfolio-result.theme-dark .status-card, .portfolio-result.theme-dark .assumption-strip div, .portfolio-result.theme-dark .review-facts div { border-color: #282b30; background: #151719; }
+.audit-summary span { color: #7c8ca1; font-size: var(--type-body); }
+.portfolio-result.theme-dark .metrics-grid, .portfolio-result.theme-dark .assumption-strip { border-color: #2d2d2d; }
+.portfolio-result.theme-dark .benchmark-analysis-card { border-color: #2d2d2d; background: #111111; }
+.portfolio-result.theme-dark .benchmark-analysis-heading h3, .portfolio-result.theme-dark .benchmark-analysis-metric strong { color: #e8e8e8; }
+.portfolio-result.theme-dark .benchmark-analysis-metric > span { color: #8c8c8c; }
+.portfolio-result.theme-dark .benchmark-analysis-metric { border-color: #303030; background: #171717; }
+.portfolio-result.theme-dark .benchmark-analysis-metric .anticon { color: #737373; }
+.portfolio-result.theme-dark .benchmark-analysis-subheading { border-top-color: #303030; color: #bfbfbf; }
+.portfolio-result.theme-dark .benchmark-analysis-meta /deep/ .ant-tag { border-color: #3a3a3a; color: #bfbfbf; background: #1f1f1f; }
+.portfolio-result.theme-dark .benchmark-analysis-meta /deep/ .analysis-accent-tag { border-color: color-mix(in srgb, var(--analysis-accent) 40%, #303030); color: var(--analysis-accent); background: color-mix(in srgb, var(--analysis-accent) 10%, #151515); }
+.portfolio-result.theme-dark .metric-card, .portfolio-result.theme-dark .overview-card, .portfolio-result.theme-dark .status-card, .portfolio-result.theme-dark .assumption-strip div, .portfolio-result.theme-dark .review-facts div { border-color: #2d2d2d; background: #151515; }
 .portfolio-result.theme-dark .portfolio-contribution-panel { border-color: rgba(255,255,255,.1); background: #0d0d0d; }
 .portfolio-result.theme-dark .contribution-heading strong, .portfolio-result.theme-dark .contribution-item b, .portfolio-result.theme-dark .contribution-symbol { color: #e5e7eb; }
 .portfolio-result.theme-dark .contribution-item { border-color: rgba(255,255,255,.1); background: #151515; color: #e5e7eb; }
 .portfolio-result.theme-dark .contribution-item:hover { border-color: #389e0d; }
 .portfolio-result.theme-dark .contribution-item.active { border-color: #52c41a; background: rgba(82,196,26,.12); }
+.portfolio-result.theme-dark .open-position-tag { border-color: rgba(250, 173, 20, .4); background: rgba(250, 173, 20, .12); color: #ffd666; }
 .portfolio-result.theme-dark .metric-card strong, .portfolio-result.theme-dark .overview-card strong, .portfolio-result.theme-dark .status-card strong, .portfolio-result.theme-dark .chart-heading h3, .portfolio-result.theme-dark .trade-review-heading h3, .portfolio-result.theme-dark .review-facts strong, .portfolio-result.theme-dark .assumption-strip strong { color: #e5e7eb; }
 .liquidation-alert { margin-top: 0; margin-bottom: 10px; }
-.portfolio-result.theme-dark .chart-card, .portfolio-result.theme-dark .trade-review-card { border-color: #282b30; background: #111315; }
+.portfolio-result.theme-dark .chart-card, .portfolio-result.theme-dark .trade-review-card { border-color: #2d2d2d; background: #111111; }
+.portfolio-result.theme-dark .chart-heading { border-bottom-color: #242424; background: #111111; }
+.portfolio-result.theme-dark .chart-context { color: #7f8a99; }
+.portfolio-result.theme-dark .chart-context span + span::before { color: #4b5563; }
+.portfolio-result.theme-dark .chart-scale-toggle { border-color: #343434; background: #1a1a1a; }
+.portfolio-result.theme-dark .chart-scale-toggle /deep/ .ant-radio-button-wrapper { color: #a3a3a3; }
+.portfolio-result.theme-dark .chart-scale-toggle /deep/ .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) { color: #fff; }
+.portfolio-result.theme-dark .portfolio-chart { background: #101010; }
 .portfolio-result.theme-dark .review-snapshot-empty { border-color: rgba(255,255,255,.12); background: rgba(255,255,255,.025); }
-.portfolio-result.theme-dark .completed-trades-table /deep/ .ant-table-body {
-  scrollbar-color: var(--primary-color, #52c41a) rgba(255,255,255,.14);
-}
-.portfolio-result.theme-dark .completed-trades-table /deep/ .ant-table-body::-webkit-scrollbar-track {
-  background: rgba(255,255,255,.14);
-}
-.portfolio-result.theme-dark .completed-trades-table /deep/ .ant-table-body::-webkit-scrollbar-thumb {
-  border-color: #171717;
-}
 .portfolio-result.theme-dark .result-trustbar.is-success { border-color: #315d22; background: #13200f; color: #73d13d; }
 .portfolio-result.theme-dark .result-trustbar.is-warning { border-color: #664d03; background: #211b08; color: #ffc53d; }
 .portfolio-result.theme-dark .result-trustbar.is-error { border-color: #6b2525; background: #251111; color: #ff7875; }
@@ -1005,6 +1762,23 @@ export default {
 .portfolio-result.theme-dark .result-trustbar /deep/ .trust-tag--warning { border-color: #664d03; background: rgba(250, 173, 20, .18); color: #ffe58f; }
 @media (max-width: 1500px) { .metrics-grid { grid-template-columns: repeat(6, minmax(95px, 1fr)); } .assumption-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .metrics-grid, .overview-grid, .status-grid, .assumption-strip { grid-template-columns: repeat(2, 1fr); } .metrics-grid .metric-card, .assumption-strip div { border-right: 0; border-bottom: 1px solid #e5e9ee; } }
+@media (max-width: 1280px) { .benchmark-analysis-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .benchmark-analysis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .benchmark-analysis-grid { grid-template-columns: 1fr; } }
+
+@container (max-width: 920px) {
+  .analysis-workspace { grid-template-columns: 1fr; }
+  .analysis-workspace .portfolio-chart { height: 520px; }
+}
+
+@container (max-width: 860px) {
+  .chart-heading { align-items: flex-start; }
+  .chart-context span { white-space: normal; }
+  .benchmark-analysis-heading { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .benchmark-analysis-title { grid-row: 1; grid-column: 1; }
+  .benchmark-analysis-meta { grid-row: 2; grid-column: 1; justify-content: flex-start; }
+  .analysis-summary-column .benchmark-analysis-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 900px) { .review-facts { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 1150px) { .contribution-list { grid-template-columns: 1fr; } }
 @media (max-width: 720px) { .result-trustbar { align-items: flex-start; flex-direction: column; }.result-trustbar > div { flex-wrap: wrap; } }

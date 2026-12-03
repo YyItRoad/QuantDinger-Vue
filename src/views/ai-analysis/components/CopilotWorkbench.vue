@@ -1,86 +1,114 @@
 <template>
-  <div class="copilot-workbench">
-    <div v-if="mobileSessionsOpen" class="mobile-rail-backdrop" @click="mobileSessionsOpen = false"></div>
-    <aside class="left-rail" :class="{ 'mobile-open': mobileSessionsOpen }">
-      <button type="button" class="mobile-rail-close" :aria-label="text.sessions" @click="mobileSessionsOpen = false">
-        <a-icon type="close" />
-      </button>
-      <section class="rail-panel sessions-panel">
-        <div class="panel-head">
-          <span><a-icon type="history" /> {{ text.sessions }}</span>
-          <a-button size="small" type="link" @click="newSession">{{ text.newChat }}</a-button>
-        </div>
-        <div v-if="sessions.length === 0" class="empty-mini">{{ text.noSessions }}</div>
-        <div v-else class="session-list">
-          <div
-            v-for="session in sessions.slice(0, 30)"
-            :key="session.id"
-            class="session-row"
-            :class="{ active: session.id === sessionId }"
-          >
-            <button type="button" class="session-card" @click="loadHistory(session.id)">
-              <strong>{{ session.title || text.untitled }}</strong>
-              <span>{{ session.context_symbol || session.context_market || text.chatSession }}</span>
-            </button>
-            <a-popconfirm
-              :title="text.deleteSessionConfirm"
-              :ok-text="text.remove"
-              :cancel-text="text.cancel"
-              @confirm="removeSession(session)"
-            >
-              <a-tooltip :title="text.remove">
-                <button type="button" class="session-delete" @click.stop><a-icon type="delete" /></button>
-              </a-tooltip>
-            </a-popconfirm>
-          </div>
-        </div>
-      </section>
+  <div class="copilot-workbench research-layout">
+    <aside class="left-rail research-tools-rail">
+      <section class="rail-panel research-tools-panel">
+        <a-tabs v-model="rightRailTab" class="research-tools-tabs" :animated="false">
+          <div slot="tabBarExtraContent" class="rail-heading-actions">
+            <a-button
+              size="small"
+              type="link"
+              :aria-label="$t('common.refresh')"
+              :loading="rightRailTab === 'watchlist' ? loadingWatchlist : loadingMonitors"
+              @click="rightRailTab === 'watchlist' ? loadWatchlist() : loadMonitors()"
+            ><a-icon type="reload" /></a-button>
 
-      <section class="rail-panel saved-prompt-library">
-        <div class="saved-prompt-library__head">
-          <strong><a-icon type="book" /> {{ text.savedPrompts }}</strong>
-          <span>{{ text.savedPromptsHint }}</span>
-        </div>
-        <div v-if="!savedPrompts.length" class="empty-mini">{{ text.noSavedPrompts }}</div>
-        <div v-else class="saved-prompt-library__list">
-          <div v-for="item in savedPrompts" :key="item.id" class="saved-prompt-library__item">
-            <button type="button" class="saved-prompt-card" @click="useSavedPrompt(item)">
-              <strong>{{ item.title }}</strong>
-              <span>{{ item.context_symbol || item.category || text.savedPrompts }}</span>
-            </button>
-            <a-popconfirm
-              :title="text.deleteSavedPromptConfirm"
-              :ok-text="text.remove"
-              :cancel-text="text.cancel"
-              @confirm="removeSavedPrompt(item)"
-            >
-              <button type="button" class="saved-prompt-delete" @click.stop><a-icon type="delete" /></button>
-            </a-popconfirm>
           </div>
-        </div>
+          <a-tab-pane key="watchlist" :tab="$t('aiAssetAnalysis.copilot.researchWatchlist')">
+            <section class="watch-panel">
+              <div class="add-watch">
+                <a-button block icon="plus" @click="openAddWatchModal">{{ $t('aiAssetAnalysis.copilot.researchAddAsset') }}</a-button>
+              </div>
+              <div v-if="watchlist.length === 0" class="empty-mini">{{ loadingWatchlist ? $t('common.loading') : text.noWatchlist }}</div>
+              <div v-else class="watch-list" tabindex="0" :aria-label="$t('aiAssetAnalysis.copilot.researchWatchlist')">
+                <div
+                  v-for="item in groupedWatchlist"
+                  :key="watchKey(item)"
+                  class="watch-card"
+                  :class="{ active: symbolOptionValue(item) === selectedSymbolValue }"
+                >
+                  <button type="button" class="watch-main" @click="selectWatch(item)">
+                    <span class="watch-heading">
+                      <span class="watch-market-tag" :class="marketPillClass(item.market)" :title="marketLabel(item.market)">{{ watchMarketLabel(item.market) }}</span>
+                      <strong :title="item.symbol">{{ item.symbol }}</strong>
+                    </span>
+                    <em class="watch-name" :title="watchlistDisplayName(item)">{{ watchlistDisplayName(item) }}</em>
+                    <span class="watch-market-data">
+                      <strong class="watch-price">{{ formatPriceValue(priceFor(item) && priceFor(item).price, item.market, item.symbol) }}</strong>
+                      <em :class="watchChangeClass(item)" class="watch-change">
+                        {{ formatChangePercent(priceFor(item)) }}
+                      </em>
+                    </span>
+                  </button>
+                  <div class="watch-actions">
+                    <a-tooltip :title="text.ask">
+                      <button type="button" @click="askWatch(item)"><a-icon type="message" /></button>
+                    </a-tooltip>
+                    <a-tooltip :title="text.schedule">
+                      <button type="button" @click="openTaskModal(item)"><a-icon type="clock-circle" /></button>
+                    </a-tooltip>
+                    <a-popconfirm
+                      :title="$t('watchlistAssets.removeConfirm')"
+                      :ok-text="text.remove"
+                      :cancel-text="text.cancel"
+                      overlay-class-name="copilot-watch-remove-confirm"
+                      @confirm="removeWatch(item)"
+                    >
+                      <a-tooltip :title="text.remove">
+                        <button type="button" class="danger" @click.stop><a-icon type="delete" /></button>
+                      </a-tooltip>
+                    </a-popconfirm>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </a-tab-pane>
+          <a-tab-pane key="monitors" :tab="text.monitors">
+            <section class="monitor-panel">
+              <div v-if="monitors.length === 0" class="empty-mini">{{ text.noMonitors }}</div>
+              <div v-else class="monitor-list">
+                <div v-for="m in monitors" :key="m.id" class="monitor-card">
+                  <div>
+                    <strong>{{ monitorSymbol(m) }}</strong>
+                    <span>{{ intervalText(m) }} | {{ notificationText(m) }} | {{ m.is_active ? text.running : text.paused }}</span>
+                  </div>
+                  <div class="monitor-actions">
+                    <button type="button" @click="toggleMonitor(m)"><a-icon :type="m.is_active ? 'pause' : 'caret-right'" /></button>
+                    <button type="button" @click="removeMonitor(m)"><a-icon type="delete" /></button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </a-tab-pane>
+        </a-tabs>
       </section>
-
     </aside>
 
     <main class="chat-panel">
-      <header class="chat-hero">
-        <button type="button" class="mobile-sessions-trigger" @click="mobileSessionsOpen = true">
-          <a-icon type="history" />
-          <span>{{ text.sessions }}</span>
-        </button>
-        <div class="hero-main">
-          <div class="hero-copy">
-            <span class="eyebrow">{{ text.title }}</span>
-            <p>{{ text.subtitle }}</p>
-          </div>
-        </div>
+      <header class="research-toolbar">
+        <a-button icon="plus" @click="newSession">{{ text.newChat }}</a-button>
+        <a-button icon="history" :aria-expanded="historyVisible" @click="historyVisible = !historyVisible">{{ text.sessions }}</a-button>
       </header>
 
-      <div ref="messages" class="messages">
+      <div ref="messages" class="messages" tabindex="0" :class="{ 'messages--welcome': messages.length === 0 }">
         <div v-if="messages.length === 0" class="welcome">
-          <a-icon type="search" />
-          <h3>{{ text.researchWelcomeTitle }}</h3>
-          <p>{{ text.researchWelcomeDesc }}</p>
+          <div class="research-welcome-heading">
+            <ResearchCat ref="researchCat" :typing="composerFocused" />
+            <h3>{{ text.researchWelcomeTitle }}</h3>
+          </div>
+          <div class="research-mode-bar" role="tablist" :aria-label="text.researchMode">
+            <button
+              v-for="mode in researchModeOptions"
+              :key="mode.key"
+              type="button"
+              role="tab"
+              :aria-selected="activeResearchMode === mode.key ? 'true' : 'false'"
+              :class="{ active: activeResearchMode === mode.key }"
+              @click="selectResearchMode(mode.key)"
+            >
+              <a-icon :type="mode.icon" />
+              {{ mode.label }}
+            </button>
+          </div>
           <div class="welcome-prompts">
             <button
               v-for="item in starterPrompts"
@@ -89,21 +117,11 @@
               class="research-prompt-pill"
               @click="useStarterPrompt(item)"
             >
-              <a-icon :type="item.icon" />
               <span>{{ item.label }}</span>
+              <a-icon type="arrow-right" />
             </button>
           </div>
-          <div v-if="savedPrompts.length" class="saved-prompt-preview">
-            <span class="saved-prompt-preview__label"><a-icon type="book" /> {{ text.savedPrompts }}</span>
-            <button
-              v-for="item in savedPrompts.slice(0, 4)"
-              :key="'saved-welcome-' + item.id"
-              type="button"
-              @click="useSavedPrompt(item)"
-            >
-              {{ item.title }}
-            </button>
-          </div>
+
         </div>
 
         <article
@@ -129,7 +147,7 @@
                 <span v-else class="thumb-missing">{{ att.name || text.imageAttachment }}</span>
               </div>
             </div>
-            <div class="message-content" v-html="renderMarkdown(msg.content)" @click="handleMessageContentClick" />
+            <div class="message-content" v-html="renderMarkdown(displayDiagnoseText(msg.content))" @click="handleMessageContentClick" />
             <div
               v-if="msg.report || msg.reportLoading || msg.reportError"
               :data-report-id="reportId(msg)"
@@ -161,6 +179,7 @@
                 v-else
                 :result="msg.report || null"
                 :loading="!!msg.reportLoading"
+                :target="msg.reportTarget || null"
                 :error="msg.reportError || null"
                 :error-tone="msg.reportErrorTone || 'error'"
                 @retry="retryProfessionalAnalysis(msg)"
@@ -229,189 +248,182 @@
       </div>
 
       <footer class="composer">
-        <div class="context-bar composer-context-bar">
-          <div class="context-status">
-            <a-icon type="search" />
-            <span>{{ text.focusSymbol }}</span>
-            <strong>{{ currentContextLabel }}</strong>
-          </div>
-          <div class="symbol-picker hero-symbol-picker">
-            <a-select
-              ref="contextSymbolSelect"
-              v-model="selectedSymbolValue"
-              show-search
-              allow-clear
-              size="large"
-              dropdown-class-name="copilot-symbol-dropdown"
-              :placeholder="text.symbolPlaceholder"
-              :filter-option="false"
-              :not-found-content="symbolSearching ? undefined : text.noSymbol"
-              @focus="seedSymbolOptions"
-              @search="handleSymbolSearch"
-              @change="handleSymbolChange"
-            >
-              <a-spin v-if="symbolSearching" slot="notFoundContent" size="small" />
-              <a-select-option
-                v-for="item in selectableSymbols"
-                :key="symbolOptionValue(item)"
-                :value="symbolOptionValue(item)"
-              >
-                <div class="symbol-option">
-                  <strong>{{ item.symbol }}</strong>
-                  <span>{{ item.name || item.market }}</span>
-                  <em :class="['symbol-market-pill', marketPillClass(item.market)]">{{ marketLabel(item.market) }}</em>
-                </div>
-              </a-select-option>
-            </a-select>
-          </div>
-          <a-button class="professional-report-button" :disabled="!context.symbol || sending" @click="confirmProfessionalAnalysis">
-            <a-icon type="file-text" /> {{ text.professionalReport }}
-          </a-button>
-          <button type="button" class="session-memory-status" @click="openMemoryManager">
-            <a-icon type="bulb" />
-            <span>{{ sessionMemoryLabel }}</span>
-          </button>
-        </div>
-        <div v-if="draftReferencedReportId" class="referenced-report-chip">
-          <a-icon type="link" />
-          <span>{{ text.followingReport }}</span>
-          <button type="button" @click="draftReferencedReportId = null"><a-icon type="close" /></button>
-        </div>
-        <div class="research-mode-bar" role="tablist" :aria-label="text.researchMode">
-          <button
-            v-for="mode in researchModeOptions"
-            :key="mode.key"
-            type="button"
-            role="tab"
-            :aria-selected="activeResearchMode === mode.key ? 'true' : 'false'"
-            :class="{ active: activeResearchMode === mode.key }"
-            @click="selectResearchMode(mode.key)"
-          >
-            <a-icon :type="mode.icon" />
-            {{ mode.label }}
-          </button>
-        </div>
-        <div v-if="strategyComposerGuide" class="composer-coach">
-          <span class="composer-coach-icon"><a-icon :type="strategyComposerGuide.icon" /></span>
-          <div class="composer-coach-copy">
-            <div class="composer-coach-head">
-              <strong>{{ strategyComposerGuide.title }}</strong>
-              <span>{{ strategyComposerGuide.ready }}</span>
+        <div class="composer-box">
+          <div class="context-bar composer-context-bar">
+            <div class="context-status">
+              <a-icon type="search" />
+              <span>{{ text.focusSymbol }}</span>
             </div>
-            <p>{{ strategyComposerGuide.desc }}</p>
-            <div class="composer-coach-suggestions">
-              <button
-                v-for="suggestion in strategyComposerGuide.suggestions"
-                :key="suggestion.key"
-                type="button"
-                :aria-label="suggestion.label"
-                @click="appendStrategySuggestion(suggestion)"
+            <div class="symbol-picker hero-symbol-picker">
+              <a-select
+                ref="contextSymbolSelect"
+                v-model="selectedSymbolValue"
+                option-label-prop="children"
+                show-search
+                allow-clear
+                size="large"
+                dropdown-class-name="copilot-symbol-dropdown"
+                :placeholder="text.symbolPlaceholder"
+                :filter-option="false"
+                :not-found-content="symbolSearching ? undefined : text.noSymbol"
+                @focus="seedSymbolOptions"
+                @search="handleSymbolSearch"
+                @change="handleSymbolChange"
               >
-                <a-icon type="plus" /> {{ suggestion.label }}
-              </button>
+                <a-spin v-if="symbolSearching" slot="notFoundContent" size="small" />
+                <a-select-option
+                  v-for="item in selectableSymbols"
+                  :key="symbolOptionValue(item)"
+                  :value="symbolOptionValue(item)"
+                >
+                  <div class="symbol-option">
+                    <em :class="['watch-market-tag', marketPillClass(item.market)]" :title="marketLabel(item.market)">{{ watchMarketLabel(item.market) }}</em>
+                    <strong>{{ item.symbol }}</strong>
+                    <span class="symbol-option-description">{{ watchlistContextLabel(item) }}</span>
+                  </div>
+                </a-select-option>
+              </a-select>
+            </div>
+            <a-button type="primary" class="professional-report-button" :disabled="!context.symbol || sending" @click="confirmProfessionalAnalysis">
+              <a-icon type="file-text" /> {{ text.professionalReport }}
+            </a-button>
+            <button type="button" class="session-memory-status" @click="openMemoryManager">
+              <a-icon type="bulb" />
+              <span>{{ sessionMemoryLabel }}</span>
+            </button>
+          </div>
+          <div v-if="draftReferencedReportId" class="referenced-report-chip">
+            <a-icon type="link" />
+            <span>{{ text.followingReport }}</span>
+            <button type="button" @click="draftReferencedReportId = null"><a-icon type="close" /></button>
+          </div>
+          <div v-if="strategyComposerGuide" class="composer-coach">
+            <span class="composer-coach-icon"><a-icon :type="strategyComposerGuide.icon" /></span>
+            <div class="composer-coach-copy">
+              <div class="composer-coach-head">
+                <strong>{{ strategyComposerGuide.title }}</strong>
+                <span>{{ strategyComposerGuide.ready }}</span>
+              </div>
+              <p>{{ strategyComposerGuide.desc }}</p>
+              <div class="composer-coach-suggestions">
+                <button
+                  v-for="suggestion in strategyComposerGuide.suggestions"
+                  :key="suggestion.key"
+                  type="button"
+                  :aria-label="suggestion.label"
+                  @click="appendStrategySuggestion(suggestion)"
+                >
+                  <a-icon type="plus" /> {{ suggestion.label }}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-        <textarea
-          ref="composerInput"
-          v-model="draft"
-          :placeholder="text.placeholder"
-          :style="{ height: composerHeight + 'px' }"
-          @input="resizeComposer"
-          @keydown.enter.exact.prevent="sendMessage"
-          @keydown.ctrl.enter.prevent="sendMessage"
-          @keydown.meta.enter.prevent="sendMessage"
-          @paste="handlePaste"
-        />
-        <div class="composer-foot">
-          <p class="risk-disclaimer">
-            <a-icon type="safety-certificate" />
-            <span>{{ text.riskDisclaimer }}</span>
-          </p>
-          <div class="composer-actions">
-            <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" multiple @change="handleFiles">
-            <a-button @click="$refs.fileInput.click()">
-              <a-icon type="picture" /> {{ uploadImageLabel }}
-            </a-button>
-            <a-button type="primary" :loading="sending" :disabled="!canSend" @click="sendMessage">
-              <a-icon type="thunderbolt" /> {{ text.send }}
-            </a-button>
+          <textarea
+            ref="composerInput"
+            v-model="draft"
+            :placeholder="text.placeholder"
+            :style="{ height: composerHeight + 'px' }"
+            @input="resizeComposer"
+            @focus="composerFocused = true"
+            @blur="composerFocused = false"
+            @keydown.enter.exact.prevent="sendMessage"
+            @keydown.ctrl.enter.prevent="sendMessage"
+            @keydown.meta.enter.prevent="sendMessage"
+            @paste="handlePaste"
+          />
+          <div class="composer-foot">
+            <p class="risk-disclaimer">
+              <a-icon type="safety-certificate" />
+              <span>{{ text.riskDisclaimer }}</span>
+            </p>
+            <div class="composer-actions">
+              <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" multiple @change="handleFiles">
+              <a-button @click="savedPromptsVisible = true">
+                <a-icon type="book" /> {{ text.savedPrompts }}
+              </a-button>
+              <a-button @click="$refs.fileInput.click()">
+                <a-icon type="picture" /> {{ uploadImageLabel }}
+              </a-button>
+              <a-button type="primary" :loading="sending" :disabled="!canSend" @click="sendMessage">
+                <a-icon type="arrow-up" /> {{ text.send }}
+              </a-button>
+            </div>
           </div>
         </div>
       </footer>
     </main>
 
-    <aside class="right-rail">
-      <section class="rail-panel watch-panel">
-        <div class="panel-head">
-          <span><a-icon type="star" theme="filled" /> {{ text.watchlist }}</span>
-          <a-button size="small" type="link" @click="loadWatchlist"><a-icon type="reload" /></a-button>
-        </div>
-        <div class="add-watch">
-          <a-button type="primary" block icon="plus" @click="openAddWatchModal">{{ text.addWatch }}</a-button>
-        </div>
-        <div v-if="watchlist.length === 0" class="empty-mini">{{ text.noWatchlist }}</div>
-        <div v-else class="watch-list">
+    <a-drawer
+      :visible="historyVisible"
+      :title="text.sessions"
+      placement="right"
+      width="min(460px, 100vw)"
+      wrap-class-name="research-history-drawer"
+      :destroy-on-close="false"
+      @close="historyVisible = false"
+    >
+      <section class="sessions-panel research-history-content">
+        <div v-if="sessions.length === 0" class="empty-mini">{{ text.noSessions }}</div>
+        <div v-else class="session-list" tabindex="0" :aria-label="text.sessions">
           <div
-            v-for="item in watchlist.slice(0, 12)"
-            :key="watchKey(item)"
-            class="watch-card"
-            :class="{ active: watchKey(item) === selectedSymbolValue }"
+            v-for="session in sessions"
+            :key="session.id"
+            class="session-row"
+            :class="{ active: session.id === sessionId }"
           >
-            <button type="button" class="watch-main" @click="selectWatch(item)">
-              <span class="watch-identity">
-                <strong>{{ item.symbol }}</strong>
-                <em>{{ item.name || marketLabel(item.market) }}</em>
-              </span>
-              <span class="watch-market-data">
-                <strong class="watch-price">{{ formatPriceValue(priceFor(item) && priceFor(item).price, item.market) }}</strong>
-                <em :class="watchChangeClass(item)" class="watch-change">
-                  {{ formatChangePercent(priceFor(item)) }}
-                </em>
+            <button type="button" class="session-card" @click="loadHistory(session.id)">
+              <strong :title="displayDiagnoseText(session.title) || text.untitled">{{ displayDiagnoseText(session.title) || text.untitled }}</strong>
+              <span class="history-meta">
+                <span class="history-symbol">{{ session.context_symbol || session.context_market || text.chatSession }}</span>
+                <time v-if="historyTimestamp(session)">{{ historyTimestamp(session) }}</time>
               </span>
             </button>
-            <div class="watch-actions">
-              <a-tooltip :title="text.ask">
-                <button type="button" @click="askWatch(item)"><a-icon type="message" /></button>
+            <a-popconfirm
+              :title="text.deleteSessionConfirm"
+              :ok-text="text.remove"
+              :cancel-text="text.cancel"
+              @confirm="removeSession(session)"
+            >
+              <a-tooltip :title="text.remove">
+                <button type="button" class="session-delete" @click.stop><a-icon type="delete" /></button>
               </a-tooltip>
-              <a-tooltip :title="text.schedule">
-                <button type="button" @click="openTaskModal(item)"><a-icon type="clock-circle" /></button>
-              </a-tooltip>
-              <a-popconfirm
-                :title="text.removeWatchConfirm"
-                :ok-text="text.remove"
-                :cancel-text="text.cancel"
-                @confirm="removeWatch(item)"
-              >
-                <a-tooltip :title="text.remove">
-                  <button type="button" class="danger" @click.stop><a-icon type="delete" /></button>
-                </a-tooltip>
-              </a-popconfirm>
-            </div>
+            </a-popconfirm>
           </div>
         </div>
       </section>
+    </a-drawer>
 
-      <section class="rail-panel monitor-panel">
-        <div class="panel-head">
-          <span><a-icon type="clock-circle" /> {{ text.monitors }}</span>
-          <a-button size="small" type="link" :loading="loadingMonitors" @click="loadMonitors"><a-icon type="reload" /></a-button>
+    <a-modal
+      v-model="savedPromptsVisible"
+      :title="text.savedPrompts"
+      :footer="null"
+      :after-close="focusSavedPromptDraft"
+      wrap-class-name="copilot-modal"
+      width="640px"
+    >
+      <section class="saved-prompt-library saved-prompts-dialog">
+        <div class="saved-prompt-library__head">
+          <span>{{ text.savedPromptsHint }}</span>
         </div>
-        <div v-if="monitors.length === 0" class="empty-mini">{{ text.noMonitors }}</div>
-        <div v-else class="monitor-list">
-          <div v-for="m in monitors.slice(0, 8)" :key="m.id" class="monitor-card">
-            <div>
-              <strong>{{ monitorSymbol(m) }}</strong>
-              <span>{{ intervalText(m) }} | {{ notificationText(m) }} | {{ m.is_active ? text.running : text.paused }}</span>
-            </div>
-            <div class="monitor-actions">
-              <button type="button" @click="toggleMonitor(m)"><a-icon :type="m.is_active ? 'pause' : 'caret-right'" /></button>
-              <button type="button" @click="removeMonitor(m)"><a-icon type="delete" /></button>
-            </div>
+        <div v-if="!savedPrompts.length" class="empty-mini">{{ text.noSavedPrompts }}</div>
+        <div v-else class="saved-prompt-library__list">
+          <div v-for="item in savedPrompts" :key="item.id" class="saved-prompt-library__item">
+            <button type="button" class="saved-prompt-card" @click="useSavedPrompt(item)">
+              <strong>{{ item.title }}</strong>
+              <span>{{ item.context_symbol || item.category || text.savedPrompts }}</span>
+            </button>
+            <a-popconfirm
+              :title="text.deleteSavedPromptConfirm"
+              :ok-text="text.remove"
+              :cancel-text="text.cancel"
+              @confirm="removeSavedPrompt(item)"
+            >
+              <button type="button" class="saved-prompt-delete" :aria-label="text.remove" @click.stop><a-icon type="delete" /></button>
+            </a-popconfirm>
           </div>
         </div>
       </section>
-    </aside>
+    </a-modal>
 
     <a-modal
       v-model="eventModalVisible"
@@ -479,65 +491,13 @@
       </a-form>
     </a-modal>
 
-    <a-modal
-      v-model="addWatchModalVisible"
-      :title="text.addWatchTitle"
-      :ok-text="text.add"
-      :cancel-text="text.cancel"
-      :confirm-loading="addingWatch"
-      :ok-button-props="{ props: { disabled: !addWatchSelected } }"
-      wrap-class-name="copilot-modal add-watch-copilot-modal"
-      width="620px"
-      @ok="confirmAddWatchSymbol"
-      @cancel="closeAddWatchModal"
-    >
-      <div class="add-watch-modal">
-        <a-tabs v-model="addWatchMarket" @change="handleAddWatchMarketChange">
-          <a-tab-pane v-for="market in markets" :key="market.value" :tab="marketLabel(market.value)" />
-        </a-tabs>
-        <a-input-search
-          v-model="addWatchKeyword"
-          size="large"
-          allow-clear
-          :loading="addWatchSearching"
-          :placeholder="text.addWatchSearchPlaceholder"
-          @search="handleAddWatchSearch"
-          @change="handleAddWatchKeywordChange"
-        >
-          <a-button slot="enterButton" type="primary" icon="search">{{ text.search }}</a-button>
-        </a-input-search>
-
-        <div class="add-watch-results">
-          <div v-if="addWatchSearching" class="empty-mini">{{ text.loading }}</div>
-          <div v-else-if="addWatchResults.length === 0" class="empty-mini">{{ text.addWatchEmptyHint }}</div>
-          <template v-else>
-            <button
-              v-for="item in addWatchResults"
-              :key="'modal-' + symbolOptionValue(item)"
-              type="button"
-              class="symbol-result-card"
-              :class="{ active: addWatchSelected && symbolOptionValue(addWatchSelected) === symbolOptionValue(item) }"
-              @click="selectAddWatchSymbol(item)"
-            >
-              <span>
-                <strong>{{ item.symbol }}</strong>
-                <em>{{ item.name || marketLabel(item.market) }}</em>
-              </span>
-              <em :class="['symbol-market-pill', marketPillClass(item.market)]">{{ marketLabel(item.market) }}</em>
-            </button>
-          </template>
-        </div>
-
-        <a-alert
-          v-if="addWatchSelected"
-          class="selected-watch-alert"
-          type="info"
-          show-icon
-          :message="`${text.selected}: ${addWatchSelected.symbol}`"
-          :description="addWatchSelected.name || marketLabel(addWatchSelected.market)"
-        />
-      </div>
-    </a-modal>
+    <add-watchlist-modal
+      :visible="addWatchModalVisible"
+      :markets="markets.map(item => item.value)"
+      :watchlist="watchlist"
+      @close="addWatchModalVisible = false"
+      @added="reloadWatchlistOnly"
+    />
 
     <a-modal
       v-model="memoryManagerVisible"
@@ -672,10 +632,8 @@ import {
   deleteChatSession,
   getWatchlist,
   getWatchlistPrices,
-  addWatchlist,
   removeWatchlist,
   searchSymbols,
-  getHotSymbols,
   getAgentPreflight,
   classifyAgentIntent,
   getAiSkills,
@@ -700,6 +658,7 @@ import { getEconomicCalendar } from '@/api/global-market'
 import { getMembershipPlans } from '@/api/billing'
 import { getMonitors, addMonitor, updateMonitor, deleteMonitor } from '@/api/portfolio'
 import { fastAnalyze } from '@/api/fast-analysis'
+import { formatUserDateTime } from '@/utils/userTime'
 import storage from 'store'
 import { ACCESS_TOKEN } from '@/store/mutation-types'
 import { loadEnabledMarketOptions, firstMarketValue } from '@/utils/marketModules'
@@ -707,10 +666,11 @@ import { resolveMarketBiasLabelKey, resolveTradeActionLabelKey } from '@/utils/f
 import * as echarts from 'echarts'
 import { buildResearchChartOption, parseResearchChartBlock } from '@/utils/researchCharts.mjs'
 import ProfessionalAnalysisReport from './ProfessionalAnalysisReport.vue'
-import {
-  mergeWatchlistSuggestions,
-  sortCopilotMarkets
-} from './copilotWatchlistPresets.mjs'
+import ResearchCat from './ResearchCat.vue'
+import { sortCopilotMarkets } from './copilotWatchlistPresets.mjs'
+import AddWatchlistModal from '@/components/Watchlist/AddWatchlistModal.vue'
+import { groupWatchlistAssets, watchlistContextLabel, watchlistDisplayName, watchlistPayload } from '@/utils/watchlistAssets'
+import { formatMarketPrice } from '@/utils/marketPricePrecision.mjs'
 import {
   buildContextualFollowups,
   buildResearchStarterPrompts,
@@ -724,7 +684,9 @@ let localId = 1
 export default {
   name: 'CopilotWorkbench',
   components: {
-    ProfessionalAnalysisReport
+    ProfessionalAnalysisReport,
+    ResearchCat,
+    AddWatchlistModal
   },
   data () {
     return {
@@ -734,13 +696,18 @@ export default {
       watchAddValue: undefined,
       symbolOptions: [],
       symbolSearching: false,
+      symbolSearchKeyword: '',
       symbolSearchTimer: null,
       draft: '',
+      composerFocused: false,
       attachments: [],
       messages: [],
       sessions: [],
       sessionId: null,
-      mobileSessionsOpen: false,
+      historyVisible: false,
+      rightRailTab: 'watchlist',
+      savedPromptsVisible: false,
+      savedPromptSelected: false,
       sending: false,
       lastSendSignature: '',
       lastSendAt: 0,
@@ -752,16 +719,10 @@ export default {
       selectedEvent: null,
       eventModalVisible: false,
       watchlist: [],
+      loadingWatchlist: false,
+      watchlistRequestVersion: 0,
       watchlistPrices: {},
       addWatchModalVisible: false,
-      addingWatch: false,
-      addWatchMarket: 'USStock',
-      addWatchKeyword: '',
-      addWatchResults: [],
-      addWatchSelected: null,
-      addWatchSearching: false,
-      addWatchSearchTimer: null,
-      addWatchSearchSeq: 0,
       monitors: [],
       loadingMonitors: false,
       analyzingSymbol: false,
@@ -808,8 +769,6 @@ export default {
     text () {
       const t = (key, fallback, values) => this.i18nText(`aiAssetAnalysis.copilot.${key}`, fallback, values)
       return {
-        title: t('title', 'AI Copilot'),
-        subtitle: t('subtitle', this.isZh ? '在一个工作区研究标的、检查事件、比较市场并形成可验证的交易观点。' : 'Research symbols, inspect events, compare markets, and form testable trading views in one workspace.'),
         sessions: t('sessions', 'Chat History'),
         newChat: t('newChat', 'New'),
         noSessions: t('noSessions', 'No conversations yet'),
@@ -924,7 +883,7 @@ export default {
         selectSymbolFirst: t('selectSymbolFirst', 'Choose a symbol to analyze before running this tool.'),
         uploadImage: t('uploadImage', 'Upload image'),
         quickTools: t('quickTools', 'Quick tools'),
-        professionalReport: t('professionalReport', this.isZh ? '专业分析报告' : 'Professional report'),
+        professionalReport: t('professionalReport', ''),
         professionalReportHint: t('professionalReportHint', this.isZh ? '生成含结论、交易计划和风险收益比的结构化报告' : 'Generate a structured report with verdict, plan, and risk/reward.'),
         scheduleHint: t('scheduleHint', this.isZh ? '按指定频率复查当前标的并发送通知' : 'Re-check this symbol on a schedule and notify you.'),
         manageMemory: t('manageMemory', this.isZh ? '对话记忆' : 'Conversation memory'),
@@ -979,7 +938,6 @@ export default {
         copyCode: t('copyCode', 'Copy code'),
         currentSymbol: t('currentSymbol', 'this symbol'),
         free: t('free', 'Free'),
-        contextAutoInfer: t('contextAutoInfer', 'Not fixed; AI will infer from your message'),
         strategyFlowDescribe: t('strategyFlowDescribe', 'Describe'),
         strategyFlowDraft: t('strategyFlowDraft', 'Draft'),
         strategyFlowBacktest: t('strategyFlowBacktest', 'Backtest'),
@@ -1152,7 +1110,7 @@ export default {
         label: this.i18nText(`aiAssetAnalysis.copilot.starterPrompts.${item.key}.label`, item.label, { symbol, comparison }),
         prompt: this.i18nText(`aiAssetAnalysis.copilot.starterPrompts.${item.key}.prompt`, item.prompt, { symbol, comparison })
       }))
-      return rankPromptsByUsage(prompts, this.promptUsage).slice(0, 6)
+      return rankPromptsByUsage(prompts, this.promptUsage).slice(0, 4)
     },
     lastAssistantMessage () {
       return [...(this.messages || [])].reverse().find(item => item && item.role === 'assistant') || null
@@ -1257,11 +1215,6 @@ export default {
     canSend () {
       return !this.sending && (this.draft.trim().length > 0 || this.attachments.length > 0)
     },
-    currentContextLabel () {
-      const target = this.normalizeSymbolOption(this.context)
-      if (!target || !target.symbol) return this.text.contextAutoInfer
-      return `${target.market}:${target.symbol}`
-    },
     hasSessionSummary () {
       return !!(this.sessionMemory && this.sessionMemory.summary && Object.keys(this.sessionMemory.summary).length)
     },
@@ -1282,19 +1235,17 @@ export default {
         state: pieces.join(' · ') || this.text.taskState
       })
     },
+    groupedWatchlist () {
+      return this.watchlist
+    },
     selectableSymbols () {
-      const map = new Map()
-      ;(this.watchlist || []).forEach(item => {
-        const normalized = this.normalizeSymbolOption(item)
-        if (normalized) map.set(this.symbolOptionValue(normalized), normalized)
-      })
-      ;(this.symbolOptions || []).forEach(item => {
-        const normalized = this.normalizeSymbolOption(item)
-        if (normalized) map.set(this.symbolOptionValue(normalized), normalized)
-      })
-      const current = this.normalizeSymbolOption(this.context)
-      if (current) map.set(this.symbolOptionValue(current), current)
-      return Array.from(map.values())
+      const rows = [...this.watchlist]
+      const selected = this.symbolOptions.find(item => this.symbolOptionValue(item) === this.selectedSymbolValue)
+      if (selected && !rows.some(item => this.symbolOptionValue(item) === this.selectedSymbolValue)) rows.push(selected)
+      const preferred = rows.find(item => this.symbolOptionValue(item) === this.selectedSymbolValue)
+      return groupWatchlistAssets(rows, preferred).map(group => group.item).filter(item =>
+        !this.symbolSearchKeyword || [item.symbol, item.name, this.watchlistContextLabel(item)].join(' ').toLowerCase().includes(this.symbolSearchKeyword)
+      )
     },
     displayCalendarEvents () {
       const list = Array.isArray(this.calendarEvents) ? this.calendarEvents : []
@@ -1340,9 +1291,11 @@ export default {
   updated () {
     this.scheduleMarkdownCharts()
   },
+  activated () {
+    this.reloadWatchlistOnly()
+  },
   beforeDestroy () {
     if (this.symbolSearchTimer) clearTimeout(this.symbolSearchTimer)
-    if (this.addWatchSearchTimer) clearTimeout(this.addWatchSearchTimer)
     if (this._markdownChartFrame) cancelAnimationFrame(this._markdownChartFrame)
     if (this._markdownChartObserver) this._markdownChartObserver.disconnect()
     if (this._markdownCharts) this._markdownCharts.forEach(chart => chart.dispose())
@@ -1546,9 +1499,6 @@ export default {
         module: item.module
       }))
       const values = this.markets.map(item => item.value)
-      if (!values.includes(this.addWatchMarket)) {
-        this.addWatchMarket = firstMarketValue(this.markets)
-      }
       if (this.context.market && !values.includes(this.context.market)) {
         this.context = { market: '', symbol: '' }
       }
@@ -1588,18 +1538,31 @@ export default {
       }
     },
     async loadWatchlist () {
+      return this.refreshWatchlist()
+    },
+    async refreshWatchlist () {
+      const version = ++this.watchlistRequestVersion
+      this.loadingWatchlist = true
       try {
         const res = await getWatchlist()
-        const list = Array.isArray(res.data) ? res.data : ((res.data && res.data.watchlist) || [])
+        if (version !== this.watchlistRequestVersion || !res || res.code === 0) return
+        const list = Array.isArray(res.data) ? res.data : (res.data && res.data.watchlist)
+        if (!Array.isArray(list)) return
         this.watchlist = list.map(x => this.normalizeSymbolOption(x)).filter(Boolean)
         this.seedSymbolOptions()
         this.applyDefaultWatchSymbol()
-        if (this.watchlist.length) {
-          const prices = await getWatchlistPrices({ watchlist: this.watchlist.slice(0, 24).map(x => ({ market: x.market, symbol: x.symbol })) })
-          this.watchlistPrices = this.normalizePriceMap(prices.data || {})
-        }
-      } catch (_) {
-        this.watchlist = []
+        this.watchlistPrices = {}
+      } catch (_) { /* Keep the last successfully loaded list on request failure. */
+        return
+      } finally {
+        if (version === this.watchlistRequestVersion) this.loadingWatchlist = false
+      }
+      if (!this.watchlist.length || version !== this.watchlistRequestVersion) return
+      try {
+        const prices = await getWatchlistPrices()
+        if (version !== this.watchlistRequestVersion || !prices || prices.code === 0) return
+        this.watchlistPrices = this.normalizePriceMap(prices.data || {})
+      } catch (_) { /* Quotes are optional; unavailable prices must not remove saved assets. */
       }
     },
     async loadMonitors () {
@@ -1622,7 +1585,7 @@ export default {
     async loadHistory (sessionId) {
       this.resetComposerDraft()
       this.sessionId = sessionId
-      this.mobileSessionsOpen = false
+      this.historyVisible = false
       try {
         const res = await getChatHistory({ session_id: sessionId })
         const rawMessages = Array.isArray(res.data) ? res.data : ((res.data && res.data.messages) || [])
@@ -1695,7 +1658,7 @@ export default {
       this.resetComposerDraft()
       this.sessionId = null
       this.messages = []
-      this.mobileSessionsOpen = false
+      this.historyVisible = false
       this.sessionMemory = { summary: {}, recent_requests: [], version: 0 }
       this.draftReferencedReportId = null
     },
@@ -1712,6 +1675,7 @@ export default {
       this.$nextTick(this.resizeComposer)
     },
     seedSymbolOptions () {
+      this.symbolSearchKeyword = ''
       this.symbolOptions = (this.watchlist || []).filter(item => !this.context.market || item.market === this.context.market)
       if (!this.symbolOptions.length && this.context.symbol) {
         this.symbolOptions = [{ market: this.context.market, symbol: this.context.symbol }]
@@ -1731,31 +1695,7 @@ export default {
       this.symbolSearchTimer = setTimeout(() => this.doSymbolSearch(keyword), 260)
     },
     async doSymbolSearch (keyword) {
-      const kw = String(keyword || '').trim()
-      if (!kw) {
-        this.seedSymbolOptions()
-        return
-      }
-      this.symbolSearching = true
-      try {
-        const params = { keyword: kw, limit: 14 }
-        const res = await searchSymbols(params)
-        const data = res.data || {}
-        const list = Array.isArray(data) ? data : (data.results || data.symbols || data.items || [])
-        this.symbolOptions = list.map(x => this.normalizeSymbolOption(x)).filter(Boolean)
-        if (!this.symbolOptions.length) {
-          const inferred = this.inferSymbolFromText(kw)
-          this.symbolOptions = [{
-            market: (inferred && inferred.market) || this.context.market || firstMarketValue(this.markets),
-            symbol: (inferred && inferred.symbol) || kw.toUpperCase()
-          }]
-        }
-      } catch (_) {
-        const inferred = this.inferSymbolFromText(kw)
-        this.symbolOptions = [{ market: (inferred && inferred.market) || this.context.market || firstMarketValue(this.markets), symbol: kw.toUpperCase() }]
-      } finally {
-        this.symbolSearching = false
-      }
+      this.symbolSearchKeyword = String(keyword || '').trim().toLowerCase()
     },
     handleSymbolChange (value) {
       if (!value) {
@@ -1772,145 +1712,19 @@ export default {
     addWatchSymbol () {
       this.openAddWatchModal()
     },
-    async openAddWatchModal () {
+    openAddWatchModal () {
       this.addWatchModalVisible = true
-      const marketValues = this.markets.map(item => item.value)
-      this.addWatchMarket = marketValues.includes(this.context.market)
-        ? this.context.market
-        : (marketValues.includes(this.addWatchMarket) ? this.addWatchMarket : firstMarketValue(this.markets, 'USStock'))
-      this.addWatchKeyword = ''
-      this.addWatchSelected = null
-      await this.loadAddWatchHotSymbols()
     },
-    closeAddWatchModal () {
-      this.addWatchModalVisible = false
-      this.addWatchKeyword = ''
-      this.addWatchResults = []
-      this.addWatchSelected = null
-      this.addWatchSearching = false
-      this.addWatchSearchSeq += 1
-      if (this.addWatchSearchTimer) {
-        clearTimeout(this.addWatchSearchTimer)
-        this.addWatchSearchTimer = null
-      }
+    async reloadWatchlistOnly () {
+      return this.refreshWatchlist()
     },
-    handleAddWatchMarketChange (market) {
-      this.addWatchMarket = market
-      this.addWatchKeyword = ''
-      this.addWatchSelected = null
-      this.addWatchSearchSeq += 1
-      this.loadAddWatchHotSymbols()
-    },
-    handleAddWatchKeywordChange (event) {
-      const value = event && event.target ? event.target.value : this.addWatchKeyword
-      this.addWatchKeyword = value || ''
-      if (this.addWatchSearchTimer) clearTimeout(this.addWatchSearchTimer)
-      this.addWatchSearchTimer = setTimeout(() => {
-        this.addWatchSearchTimer = null
-        this.searchAddWatchSymbols(this.addWatchKeyword)
-      }, 260)
-    },
-    handleAddWatchSearch (keyword) {
-      if (this.addWatchSearchTimer) {
-        clearTimeout(this.addWatchSearchTimer)
-        this.addWatchSearchTimer = null
-      }
-      const kw = String(keyword != null ? keyword : this.addWatchKeyword).trim()
-      this.addWatchKeyword = kw
-      this.searchAddWatchSymbols(kw)
-    },
-    async loadAddWatchHotSymbols () {
-      const seq = ++this.addWatchSearchSeq
-      const market = this.addWatchMarket
-      this.addWatchSearching = true
-      try {
-        const res = await getHotSymbols({ market, limit: 10 })
-        if (seq !== this.addWatchSearchSeq || market !== this.addWatchMarket) return
-        const data = res.data || {}
-        const list = Array.isArray(data) ? data : (data.results || data.symbols || data.items || [])
-        const normalized = list.map(x => this.normalizeSymbolOption({ ...x, market: x.market || market })).filter(Boolean)
-        this.addWatchResults = mergeWatchlistSuggestions(market, normalized)
-      } catch (_) {
-        if (seq !== this.addWatchSearchSeq || market !== this.addWatchMarket) return
-        this.addWatchResults = mergeWatchlistSuggestions(market)
-      } finally {
-        if (seq === this.addWatchSearchSeq && market === this.addWatchMarket) {
-          this.addWatchSearching = false
-        }
-      }
-    },
-    async searchAddWatchSymbols (keyword) {
-      const kw = String(keyword || '').trim()
-      if (!kw) {
-        await this.loadAddWatchHotSymbols()
-        return
-      }
-      const seq = ++this.addWatchSearchSeq
-      const market = this.addWatchMarket
-      this.addWatchSearching = true
-      this.addWatchSelected = null
-      try {
-        const res = await searchSymbols({ market, keyword: kw, limit: 16 })
-        if (seq !== this.addWatchSearchSeq || market !== this.addWatchMarket || kw !== this.addWatchKeyword.trim()) return
-        const data = res.data || {}
-        const list = Array.isArray(data) ? data : (data.results || data.symbols || data.items || [])
-        const normalized = list.map(x => this.normalizeSymbolOption({ ...x, market: x.market || market })).filter(Boolean)
-        this.addWatchResults = normalized.length ? normalized : this.manualAddWatchFallback(market, kw)
-      } catch (_) {
-        if (seq !== this.addWatchSearchSeq || market !== this.addWatchMarket || kw !== this.addWatchKeyword.trim()) return
-        this.addWatchResults = this.manualAddWatchFallback(market, kw)
-      } finally {
-        if (seq === this.addWatchSearchSeq && market === this.addWatchMarket) {
-          this.addWatchSearching = false
-        }
-      }
-    },
-    manualAddWatchFallback (market, keyword) {
-      const manualMarkets = ['Crypto', 'Forex', 'Futures', 'MOEX']
-      if (!manualMarkets.includes(market)) return []
-      return [{ market, symbol: String(keyword || '').trim().toUpperCase(), name: '' }]
-    },
-    selectAddWatchSymbol (item) {
-      this.addWatchSelected = this.normalizeSymbolOption(item)
-    },
-    async confirmAddWatchSymbol () {
-      const item = this.normalizeSymbolOption(this.addWatchSelected)
-      if (!item || !item.symbol) {
-        this.$message.warning(this.text.addWatchEmptyHint)
-        return
-      }
-      this.addingWatch = true
-      try {
-        const res = await addWatchlist({
-          market: item.market,
-          symbol: item.symbol,
-          name: item.name || item.symbol,
-          exchange_id: item.exchange_id || '',
-          market_type: item.market_type || '',
-          instrument_id: item.instrument_id || '',
-          settle_currency: item.settle_currency || ''
-        })
-        if (!res || res.code === 0) throw new Error((res && res.msg) || this.text.addWatchFailed)
-        this.$message.success(this.text.addWatchSuccess)
-        this.closeAddWatchModal()
-        await this.loadWatchlist()
-      } catch (e) {
-        this.$message.error((e && e.response && e.response.data && e.response.data.msg) || (e && e.message) || this.text.addWatchFailed)
-      } finally {
-        this.addingWatch = false
-      }
-    },
+    watchlistContextLabel (item) { return watchlistContextLabel(item, key => this.$t(key)) },
+    watchlistDisplayName,
     async removeWatch (item) {
       const normalized = this.normalizeSymbolOption(item)
       if (!normalized || !normalized.symbol) return
       try {
-        const res = await removeWatchlist({
-          market: normalized.market,
-          symbol: normalized.symbol,
-          exchange_id: normalized.exchange_id || '',
-          market_type: normalized.market_type || '',
-          instrument_id: normalized.instrument_id || ''
-        })
+        const res = await removeWatchlist(watchlistPayload(normalized))
         if (!res || res.code === 0) throw new Error((res && res.msg) || this.text.removeWatchFailed)
         this.$message.success(this.text.removeWatchSuccess)
         if (this.selectedSymbolValue === this.symbolOptionValue(normalized)) {
@@ -1919,6 +1733,7 @@ export default {
         await this.loadWatchlist()
       } catch (e) {
         this.$message.error((e && e.response && e.response.data && e.response.data.msg) || (e && e.message) || this.text.removeWatchFailed)
+        await this.reloadWatchlistOnly()
       }
     },
     selectWatch (item) {
@@ -1972,6 +1787,7 @@ export default {
       })
     },
     selectResearchMode (mode) {
+      if (this.$refs.researchCat) this.$refs.researchCat.react(mode === 'news' ? 'surprised' : 'curious')
       this.activeResearchMode = mode || 'research'
       this.recordCopilotEvent('mode_selected', this.activeResearchMode, {
         source: 'composer',
@@ -2038,8 +1854,14 @@ export default {
         }
       }).catch(() => {})
     },
+    focusSavedPromptDraft () {
+      if (this.savedPromptSelected && this.$refs.composerInput) this.$refs.composerInput.focus()
+      this.savedPromptSelected = false
+    },
     useSavedPrompt (item) {
       if (!item || !item.prompt) return
+      this.savedPromptSelected = true
+      this.savedPromptsVisible = false
       const contextLock = item.context_symbol
         ? { market: item.context_market || this.context.market, symbol: item.context_symbol }
         : null
@@ -2840,6 +2662,18 @@ export default {
     },
     inferSymbolFromText (text) {
       const value = String(text || '').toUpperCase()
+      const marketPair = value.match(/\b(CRYPTO|USSTOCK|HKSTOCK|CNSTOCK|FOREX|FUTURES):([A-Z0-9./_-]{2,24})\b/)
+      if (marketPair) {
+        const canonicalMarkets = {
+          CRYPTO: 'Crypto',
+          USSTOCK: 'USStock',
+          HKSTOCK: 'HKStock',
+          CNSTOCK: 'CNStock',
+          FOREX: 'Forex',
+          FUTURES: 'Futures'
+        }
+        return { market: canonicalMarkets[marketPair[1]], symbol: marketPair[2] }
+      }
       const pair = value.match(/\b[A-Z0-9]{2,12}\/[A-Z0-9]{2,12}\b/)
       if (pair) return { market: 'Crypto', symbol: pair[0] }
       const usdAsset = value.match(/\b([A-Z]{2,10})-USD\b/)
@@ -2850,8 +2684,6 @@ export default {
         }
         return { market: 'USStock', symbol: base }
       }
-      const marketPair = value.match(/\b(CRYPTO|USSTOCK|HKSTOCK|CNSTOCK|FOREX|FUTURES):([A-Z0-9./_-]{2,24})\b/)
-      if (marketPair) return { market: marketPair[1], symbol: marketPair[2] }
       const cnCode = value.match(/(?:^|[^\d])([036]\d{5})(?:[^\d]|$)/)
       if (cnCode) return { market: 'CNStock', symbol: cnCode[1] }
       const hkCode = value.match(/(?:^|[^\d])(\d{5})(?:[^\d]|$)/)
@@ -3181,6 +3013,7 @@ export default {
         instrument_id: target.instrument_id || '',
         language: this.$i18n ? this.$i18n.locale : 'en-US',
         timeframe: '1D',
+        research_mode: this.activeResearchMode,
         response_contract: 'professional_report_v1'
       })
       if (!res || res.code === 0) {
@@ -3293,7 +3126,8 @@ export default {
       const observation = this.reportObservation(msg, ['quote.price', 'current_price'])
       const value = observation && observation.value
       const market = report.instrument && report.instrument.market
-      return value === null || value === undefined || value === '' ? '--' : this.formatPriceValue(value, market)
+      const symbol = report.instrument && report.instrument.symbol
+      return value === null || value === undefined || value === '' ? '--' : this.formatPriceValue(value, market, symbol)
     },
     reportRiskReward (msg) {
       const report = this.professionalArtifact(msg && msg.report) || {}
@@ -3501,7 +3335,8 @@ export default {
         name: entities.name || (fallbackTarget && fallbackTarget.name),
         exchange_id: entities.exchange_id || (fallbackTarget && fallbackTarget.exchange_id),
         market_type: entities.market_type || (fallbackTarget && fallbackTarget.market_type),
-        instrument_id: entities.instrument_id || (fallbackTarget && fallbackTarget.instrument_id)
+        instrument_id: entities.instrument_id || (fallbackTarget && fallbackTarget.instrument_id),
+        product_type: entities.product_type || (fallbackTarget && fallbackTarget.product_type)
       })
       return target || this.normalizeSymbolOption(fallbackTarget)
     },
@@ -3526,7 +3361,11 @@ export default {
       const marketType = String(entities.market_type || target.market_type || 'spot').trim().toLowerCase() === 'swap'
         ? 'swap'
         : 'spot'
-      const exchangeId = String(entities.exchange_id || target.exchange_id || '').trim().toLowerCase()
+      const productType = String(entities.product_type || target.product_type || '').trim().toLowerCase()
+      const venueSpecificProduct = ['direct_equity', 'tokenized_equity', 'stock_perpetual'].includes(productType)
+      const exchangeId = String(
+        entities.exchange_id || (venueSpecificProduct ? target.exchange_id : '') || ''
+      ).trim().toLowerCase()
       return `Crypto:${symbol}@${exchangeId ? `${exchangeId}:` : ''}${marketType}`
     },
     buildExecutableStrategyPrompt (plan, message, target) {
@@ -3552,6 +3391,7 @@ export default {
         : [
             promptText('ruleScriptDraft', '- Generate one executable Python Strategy API V2 draft using explicit position intents and runtime-safe sizing.'),
             promptText('ruleScriptOwnership', '- The strategy source owns its canonical instrument, market type, subscription frequency, direction, sizing, entries, exits, risk rules, and schedules. The run panel owns only initial capital, date range, and permitted Crypto @swap leverage.'),
+            promptText('ruleCryptoVenue', '- Ordinary Crypto source uses @spot or @swap without an exchange name; live deployment resolves the venue from the selected execution account. Preserve @venue:market_type only when the user explicitly pins a venue or the selected catalog product is venue-specific.'),
             promptText('ruleScriptApis', '- Use only Strategy API V2 runtime APIs. Read current prices with data.current(...), positions through amount/avg_cost, and global order/schedule helpers; never use get_current_data, quantity/cost_basis, or context.run_daily.')
           ]
       const memoryLines = (this.userMemories || [])
@@ -3959,6 +3799,7 @@ export default {
         if (!res || res.code === 0) throw new Error((res && res.msg) || this.text.monitorCreated)
         this.$message.success(this.text.monitorCreated)
         this.taskModalVisible = false
+        this.rightRailTab = 'monitors'
         await this.loadMonitors()
       } catch (e) {
         this.$message.error((e && e.response && e.response.data && e.response.data.msg) || (e && e.message) || 'Create monitor failed')
@@ -4198,13 +4039,22 @@ export default {
       const symbol = String(item.symbol || item.code || item.ticker || '').trim()
       if (!symbol) return null
       return {
+        asset_id: Number(item.asset_id || item.assetId || 0),
         market,
+        asset_class: item.asset_class || '',
         symbol: symbol.toUpperCase(),
         name: item.name || item.display_name || item.label || '',
+        display_name: item.display_name || '',
+        company_name: item.company_name || '',
         exchange_id: item.exchange_id || item.exchangeId || '',
-        market_type: item.market_type || item.marketType || (market === 'Crypto' ? 'spot' : ''),
+        market_type: item.market_type || item.marketType || '',
+        market_types: Array.isArray(item.market_types) ? item.market_types : [],
         instrument_id: item.instrument_id || item.instrumentId || '',
-        settle_currency: item.settle_currency || item.settleCurrency || ''
+        settle_currency: item.settle_currency || item.settleCurrency || '',
+        product_type: item.product_type || item.productType || '',
+        api_family: item.api_family || item.apiFamily || '',
+        underlying_market: item.underlying_market || item.underlyingMarket || '',
+        underlying_symbol: item.underlying_symbol || item.underlyingSymbol || ''
       }
     },
     parseSymbolValue (value) {
@@ -4222,6 +4072,8 @@ export default {
       return { market: market || this.context.market, symbol: rest.join(':') || '' }
     },
     symbolOptionValue (item) {
+      const assetId = Number(item.asset_id || item.assetId || 0)
+      if (assetId > 0) return `asset:${assetId}`
       return [
         item.market || '',
         item.exchange_id || '',
@@ -4266,6 +4118,12 @@ export default {
     },
     eventKey (event) {
       return `${(event && (event.date || event.datetime)) || ''}-${(event && event.time) || ''}-${this.eventTitle(event)}`
+    },
+    historyTimestamp (session) {
+      return formatUserDateTime(session.updated_at || session.created_at, {
+        locale: this.$i18n.locale,
+        fallback: ''
+      })
     },
     formatMessageTime (msg) {
       const raw = msg && (msg.created_at || msg.createdAt || msg.timestamp || msg.time)
@@ -4479,6 +4337,15 @@ export default {
         .replace(/`([^`]+)`/g, '<code>$1</code>')
         .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
         .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    },
+    displayDiagnoseText (value) {
+      const raw = String(value || '')
+      const legacy = raw.match(/^诊断\s*([A-Za-z]+)\s*(?:显示|数字|數字)\s*:\s*(.+)$/)
+      if (!legacy) return raw
+      return this.$t('aiAssetAnalysis.copilot.diagnoseCommand', {
+        market: legacy[1],
+        symbol: legacy[2].trim()
+      })
     },
     renderMarkdown (text) {
       const source = String(text || '').replace(/\r\n/g, '\n')
@@ -4874,6 +4741,8 @@ export default {
       })
     },
     watchKey (item) {
+      const assetId = Number(item.asset_id || item.assetId || 0)
+      if (assetId > 0) return `asset:${assetId}`
       return [
         item.market || '',
         item.exchange_id || '',
@@ -4901,15 +4770,8 @@ export default {
       if (pct === null) return ''
       return pct >= 0 ? 'up' : 'down'
     },
-    formatPriceValue (value, market = '') {
-      const n = Number(value)
-      if (!Number.isFinite(n) || n <= 0) return '--'
-      if (['USStock', 'HKStock'].includes(String(market))) {
-        return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      }
-      if (n >= 1000) return n.toLocaleString(undefined, { maximumFractionDigits: 2 })
-      if (n >= 1) return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })
-      return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 8 })
+    formatPriceValue (value, market = '', symbol = '') {
+      return formatMarketPrice(value, market, symbol)
     },
     formatChangePercent (price) {
       const currentPrice = Number(price && price.price)
@@ -4927,6 +4789,23 @@ export default {
     },
     marketPillClass (market) {
       return `market-${String(market || 'default').toLowerCase()}`
+    },
+    watchMarketLabel (market) {
+      const key = `watchlistAssets.marketShort.${String(market || '').toLowerCase()}`
+      const label = this.$t(key)
+      return label && label !== key ? label : this.marketLabel(market)
+    },
+    cryptoProductLabel (item) {
+      const productType = String((item && item.product_type) || '').trim().toLowerCase()
+      if (productType && productType !== 'crypto') {
+        const productKey = `marketContext.product.${productType}`
+        const productLabel = this.$t ? this.$t(productKey) : productKey
+        if (productLabel && productLabel !== productKey) return productLabel
+      }
+      const marketType = String((item && item.market_type) || 'spot').trim().toLowerCase()
+      const typeKey = `marketContext.${marketType === 'swap' ? 'swap' : 'spot'}`
+      const typeLabel = this.$t ? this.$t(typeKey) : typeKey
+      return typeLabel && typeLabel !== typeKey ? typeLabel : marketType
     },
     monitorSymbol (m) {
       const cfg = m.config || {}
@@ -4989,6 +4868,8 @@ export default {
   display: grid;
   grid-template-columns: minmax(240px, 280px) minmax(560px, 1fr) minmax(270px, 320px);
   gap: 10px;
+  width: 100%;
+  max-width: none;
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -5473,6 +5354,15 @@ export default {
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+.symbol-option .watch-market-tag {
+  flex: none;
+  font-style: normal;
+}
+
+.hero-symbol-picker ::v-deep .ant-select-selection-selected-value .symbol-option-description {
+  display: none;
 }
 
 .symbol-option span {
@@ -6434,24 +6324,65 @@ export default {
   border: 0;
   background: transparent;
   display: grid;
-  grid-template-columns: minmax(92px, 1fr) minmax(86px, auto);
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-areas: 'identity quote' 'name quote';
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   padding: 8px 6px 8px 10px;
   cursor: pointer;
   text-align: left;
 }
 
-.watch-identity {
+.watch-heading {
+  grid-area: identity;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
+  line-height: 20px;
+}
+
+.watch-market-tag {
+  flex: 0 1 auto;
+  max-width: 50%;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--qd-text-muted);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.watch-market-tag.market-crypto { background: #fa8c16; }
+.watch-market-tag.market-usstock { background: var(--primary-color, #1890ff); }
+.watch-market-tag.market-cnstock { background: #eb2f96; }
+.watch-market-tag.market-hkstock { background: #f5222d; }
+.watch-market-tag.market-forex { background: #52c41a; }
+.watch-market-tag.market-futures { background: #722ed1; }
+
+.watch-main .watch-name {
+  grid-area: name;
+  min-width: 0;
+  margin: 0;
+  color: var(--qd-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .watch-market-data {
+  grid-area: quote;
   display: flex;
   min-width: 0;
+  align-self: stretch;
   flex-direction: column;
+  justify-content: space-between;
   align-items: flex-end;
-  gap: 3px;
+  gap: 4px;
 }
 
 .watch-price,
@@ -6467,14 +6398,16 @@ export default {
 }
 
 .watch-price {
+  max-width: none;
   color: var(--qd-text);
   font-size: 12px;
-  line-height: 1.25;
+  line-height: 20px;
 }
 
-.watch-change {
+.watch-main .watch-change {
   width: fit-content;
   max-width: 92px;
+  margin: 0;
   padding: 1px 5px;
   border-radius: 5px;
   background: rgba(107, 127, 153, 0.1);
@@ -6651,6 +6584,27 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.symbol-result-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.symbol-result-meta em {
+  margin-top: 0;
+}
+
+.symbol-product-pill {
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--qd-accent) 28%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--qd-accent) 9%, transparent);
+  color: var(--qd-accent, #1677ff) !important;
+  font-size: 11px !important;
+  line-height: 18px;
 }
 
 .symbol-result-card em {
@@ -6921,14 +6875,13 @@ export default {
 
 @media (max-width: 1360px) {
   .copilot-workbench {
-    grid-template-columns: minmax(250px, 300px) minmax(520px, 1fr);
-    overflow: auto;
-    height: auto;
+    grid-template-columns: minmax(210px, 240px) minmax(0, 1fr) minmax(230px, 260px);
+    overflow: hidden;
+    height: 100%;
   }
   .right-rail {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-column: auto;
+    display: flex;
   }
   .watch-panel,
   .monitor-panel {
@@ -7019,9 +6972,9 @@ export default {
   --qd-shadow: 0 18px 42px rgba(21, 45, 78, 0.1);
 
   position: relative;
-  grid-template-columns: minmax(250px, 292px) minmax(640px, 1fr) minmax(286px, 330px);
+  grid-template-columns: minmax(250px, 292px) minmax(0, 1fr) minmax(286px, 330px);
   gap: 12px;
-  padding: 12px;
+  padding: 0;
   isolation: isolate;
   background:
     radial-gradient(circle at 49% 26%, color-mix(in srgb, var(--qd-accent) 18%, transparent), transparent 29%),
@@ -7317,7 +7270,7 @@ export default {
   .copilot-workbench {
     grid-template-columns: minmax(210px, 240px) minmax(460px, 1fr) minmax(230px, 260px);
     gap: 8px;
-    padding: 8px;
+    padding: 0;
   }
 
   .copilot-workbench::before {
@@ -7337,7 +7290,7 @@ export default {
 
 @media (max-width: 960px) {
   .copilot-workbench {
-    padding: 10px;
+    padding: 0;
   }
 
   .chat-hero {
@@ -7351,7 +7304,7 @@ export default {
 
 /* Final AI workbench tune-up for the conversation-first redesign. */
 .copilot-workbench {
-  padding: 8px;
+  padding: 0;
   background:
     radial-gradient(circle at 18% 0%, color-mix(in srgb, var(--qd-accent) 12%, transparent), transparent 28%),
     linear-gradient(180deg, #f5f9fd 0%, #eef4fa 100%);
@@ -7530,6 +7483,31 @@ body.realdark .copilot-workbench .messages,
   background: #080808 !important;
 }
 
+body.dark .copilot-workbench,
+body.realdark .copilot-workbench,
+.theme-dark .copilot-workbench {
+  --qd-bg: #080808;
+  --qd-panel: #0b0b0b;
+  --qd-panel-soft: #111111;
+  --qd-panel-strong: #171717;
+  background: #080808 !important;
+}
+
+body.dark .copilot-workbench .rail-panel,
+body.realdark .copilot-workbench .rail-panel,
+.theme-dark .copilot-workbench .rail-panel,
+body.dark .copilot-workbench .composer,
+body.realdark .copilot-workbench .composer,
+.theme-dark .copilot-workbench .composer {
+  background: transparent !important;
+}
+
+body.dark .copilot-workbench .chat-panel,
+body.realdark .copilot-workbench .chat-panel,
+.theme-dark .copilot-workbench .chat-panel {
+  background: #080808 !important;
+}
+
 body.dark .copilot-workbench .session-row,
 body.dark .copilot-workbench .calendar-card,
 body.dark .copilot-workbench .watch-card,
@@ -7655,6 +7633,151 @@ body.realdark .copilot-workbench .empty-mini,
   color: var(--qd-text-muted) !important;
 }
 
+/* Layered dark treatment for the research cockpit. */
+body.dark .copilot-workbench,
+body.realdark .copilot-workbench,
+.theme-dark .copilot-workbench {
+  --qd-bg: #080808;
+  --qd-panel: #141414;
+  --qd-panel-soft: #1a1a1a;
+  --qd-panel-strong: #202020;
+  --qd-text: #f0f0f0;
+  --qd-text-muted: #a3a3a3;
+  --qd-text-subtle: #808080;
+  --qd-border: rgba(255, 255, 255, 0.11);
+  --qd-border-soft: rgba(255, 255, 255, 0.07);
+  --qd-shadow: 0 18px 44px rgba(0, 0, 0, 0.3);
+  background: linear-gradient(180deg, #0a0a0a 0%, #080808 100%) !important;
+}
+
+body.dark .copilot-workbench .chat-panel,
+body.realdark .copilot-workbench .chat-panel,
+.theme-dark .copilot-workbench .chat-panel,
+body.dark .copilot-workbench .rail-panel,
+body.realdark .copilot-workbench .rail-panel,
+.theme-dark .copilot-workbench .rail-panel {
+  border-color: rgba(255, 255, 255, 0.075) !important;
+  background: linear-gradient(180deg, rgba(20, 20, 20, 0.97), rgba(16, 16, 16, 0.98)) !important;
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.025) !important;
+}
+
+body.dark .copilot-workbench .chat-panel::before,
+body.realdark .copilot-workbench .chat-panel::before,
+.theme-dark .copilot-workbench .chat-panel::before {
+  display: none !important;
+}
+
+body.dark .copilot-workbench .panel-head,
+body.realdark .copilot-workbench .panel-head,
+.theme-dark .copilot-workbench .panel-head {
+  border-bottom-color: rgba(255, 255, 255, 0.065) !important;
+}
+
+body.dark .copilot-workbench .chat-hero,
+body.realdark .copilot-workbench .chat-hero,
+.theme-dark .copilot-workbench .chat-hero {
+  border-bottom-color: rgba(255, 255, 255, 0.065) !important;
+  background: linear-gradient(135deg, rgba(28, 28, 28, 0.98), rgba(16, 16, 16, 0.98)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025) !important;
+}
+
+body.dark .copilot-workbench .messages,
+body.realdark .copilot-workbench .messages,
+.theme-dark .copilot-workbench .messages {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+    radial-gradient(circle at 50% 18%, color-mix(in srgb, var(--qd-accent) 7%, transparent), transparent 31%),
+    #090909 !important;
+  background-size: 42px 42px, 42px 42px, auto, auto !important;
+}
+
+body.dark .copilot-workbench .welcome > .anticon,
+body.realdark .copilot-workbench .welcome > .anticon,
+.theme-dark .copilot-workbench .welcome > .anticon {
+  border: 1px solid color-mix(in srgb, var(--qd-accent) 42%, rgba(255, 255, 255, 0.08));
+  background: color-mix(in srgb, var(--qd-accent) 11%, #171717);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 14px 34px color-mix(in srgb, var(--qd-accent) 10%, transparent) !important;
+}
+
+body.dark .copilot-workbench .session-row,
+body.dark .copilot-workbench .calendar-card,
+body.dark .copilot-workbench .watch-card,
+body.dark .copilot-workbench .monitor-card,
+body.dark .copilot-workbench .quick-task-shelf .welcome-task,
+body.dark .copilot-workbench .welcome-prompts button,
+body.realdark .copilot-workbench .session-row,
+body.realdark .copilot-workbench .calendar-card,
+body.realdark .copilot-workbench .watch-card,
+body.realdark .copilot-workbench .monitor-card,
+body.realdark .copilot-workbench .quick-task-shelf .welcome-task,
+body.realdark .copilot-workbench .welcome-prompts button,
+.theme-dark .copilot-workbench .session-row,
+.theme-dark .copilot-workbench .calendar-card,
+.theme-dark .copilot-workbench .watch-card,
+.theme-dark .copilot-workbench .monitor-card,
+.theme-dark .copilot-workbench .quick-task-shelf .welcome-task,
+.theme-dark .copilot-workbench .welcome-prompts button {
+  border-color: rgba(255, 255, 255, 0.075) !important;
+  background: linear-gradient(180deg, rgba(28, 28, 28, 0.9), rgba(20, 20, 20, 0.96)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.025),
+    0 8px 20px rgba(0, 0, 0, 0.16) !important;
+}
+
+body.dark .copilot-workbench .session-row:hover,
+body.dark .copilot-workbench .calendar-card:hover,
+body.dark .copilot-workbench .watch-card:hover,
+body.dark .copilot-workbench .welcome-prompts button:hover,
+body.realdark .copilot-workbench .session-row:hover,
+body.realdark .copilot-workbench .calendar-card:hover,
+body.realdark .copilot-workbench .watch-card:hover,
+body.realdark .copilot-workbench .welcome-prompts button:hover,
+.theme-dark .copilot-workbench .session-row:hover,
+.theme-dark .copilot-workbench .calendar-card:hover,
+.theme-dark .copilot-workbench .watch-card:hover,
+.theme-dark .copilot-workbench .welcome-prompts button:hover {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  background: linear-gradient(180deg, rgba(34, 34, 34, 0.96), rgba(28, 28, 28, 0.98)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.035),
+    0 12px 26px rgba(0, 0, 0, 0.24) !important;
+}
+
+body.dark .copilot-workbench .session-row.active,
+body.dark .copilot-workbench .watch-card.active,
+body.realdark .copilot-workbench .session-row.active,
+body.realdark .copilot-workbench .watch-card.active,
+.theme-dark .copilot-workbench .session-row.active,
+.theme-dark .copilot-workbench .watch-card.active {
+  border-color: color-mix(in srgb, var(--qd-accent) 32%, rgba(255, 255, 255, 0.1)) !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--qd-accent) 9%, #202020), #171717) !important;
+  box-shadow:
+    inset 2px 0 0 var(--qd-accent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.035),
+    0 10px 24px rgba(0, 0, 0, 0.22) !important;
+}
+
+body.dark .copilot-workbench .composer,
+body.realdark .copilot-workbench .composer,
+.theme-dark .copilot-workbench .composer {
+  border-top-color: rgba(255, 255, 255, 0.075) !important;
+  background: linear-gradient(180deg, rgba(20, 20, 20, 0.98), rgba(16, 16, 16, 0.99)) !important;
+  box-shadow: 0 -16px 36px rgba(0, 0, 0, 0.22) !important;
+}
+
+body.dark .copilot-workbench .composer textarea,
+body.realdark .copilot-workbench .composer textarea,
+.theme-dark .copilot-workbench .composer textarea {
+  border-color: rgba(255, 255, 255, 0.085) !important;
+  background: rgba(255, 255, 255, 0.026) !important;
+  box-shadow: inset 0 1px 8px rgba(0, 0, 0, 0.18) !important;
+}
+
 @media (max-width: 1360px) {
   .strategy-type-grid {
     grid-template-columns: 1fr !important;
@@ -7727,6 +7850,121 @@ body.realdark .copilot-workbench .empty-mini,
 </style>
 
 <style lang="less">
+
+.research-history-drawer {
+  --qd-panel: #fff;
+  --qd-panel-soft: #f7f7f7;
+  --qd-panel-strong: #eeeeee;
+  --qd-text-subtle: #909090;
+  --qd-border-soft: #e8eff7;
+  --qd-text: #12243d;
+  --qd-text-muted: #6b7f99;
+  --qd-accent: var(--primary-color, #1677ff);
+  --qd-accent-soft: color-mix(in srgb, var(--qd-accent) 10%, var(--qd-panel));
+  .ant-drawer-content, .ant-drawer-header {
+    background: var(--qd-panel);
+    color: var(--qd-text);
+    border-color: var(--qd-border-soft);
+  }
+  .ant-drawer-title, .ant-drawer-close { color: var(--qd-text); }
+  .ant-drawer-wrapper-body { display: flex; flex-direction: column; overflow: hidden; }
+  .ant-drawer-header { flex: none; }
+  .ant-drawer-body { display: flex; flex: 1; min-height: 0; padding: 16px; }
+  .research-history-content { flex: 1 1 auto; width: 100%; min-width: 0; min-height: 0; }
+  .panel-head { justify-content: flex-end; }
+  .session-list { flex: 1; min-height: 0; max-height: none; overflow-y: auto; scrollbar-width: none; }
+  .session-list::-webkit-scrollbar { display: none; }
+  .ant-drawer-header { padding: 20px 24px; }
+  .ant-drawer-title { font-size: 18px; font-weight: 600; line-height: 24px; }
+  .ant-drawer-body { padding: 12px; }
+  .session-list { display: flex; flex-direction: column; gap: 8px; }
+  .research-history-content .session-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 32px;
+    align-items: start;
+    flex: none;
+    margin: 0;
+    padding: 12px 10px 12px 14px;
+    border: 1px solid var(--qd-border-soft);
+    border-radius: 8px;
+    background: var(--qd-panel-soft);
+    box-shadow: none !important;
+    transform: none !important;
+  }
+  .research-history-content .session-row:hover { background: var(--qd-panel-strong); border-color: color-mix(in srgb, var(--qd-accent) 40%, var(--qd-border-soft)); }
+  .research-history-content .session-row.active { background: var(--qd-panel-strong); border-color: color-mix(in srgb, var(--qd-accent) 55%, var(--qd-border-soft)); }
+  .session-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; width: 100%; padding: 0; text-align: start; border: 0; background: transparent; color: var(--qd-text); cursor: pointer; }
+  .session-card strong {
+    display: block;
+    width: 100%;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 22px;
+  }
+  .session-card .history-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; width: 100%; }
+  .session-card .history-symbol { max-width: 100%; padding: 0; background: transparent; color: var(--qd-text-muted); font-size: 12px; font-weight: 400; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .history-meta time { flex: none; font-size: 12px; font-weight: 400; line-height: 20px; font-variant-numeric: tabular-nums; color: var(--qd-text-muted); }
+  .session-delete { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -3px 0 0 4px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--qd-text-muted); cursor: pointer; }
+  .session-delete:hover { background: var(--qd-panel-soft); color: #ff4d4f; }
+  button:focus-visible { outline: 2px solid var(--qd-accent); outline-offset: -2px; }
+}
+body:has(.research-history-drawer.ant-drawer-open) .mobile-menu-close { display: none; }
+
+body.dark .research-history-drawer,
+body.realdark .research-history-drawer,
+.theme-dark .research-history-drawer {
+  --qd-panel: #141414;
+  --qd-panel-soft: #1a1a1a;
+  --qd-panel-strong: #242424;
+  --qd-text-subtle: #808080;
+  --qd-border-soft: rgba(255, 255, 255, 0.1);
+  --qd-text: #f0f0f0;
+  --qd-text-muted: #a3a3a3;
+}
+
+.copilot-watch-remove-confirm {
+  .ant-popover-message-title {
+    color: #243247;
+  }
+}
+
+body.dark .copilot-watch-remove-confirm,
+body.realdark .copilot-watch-remove-confirm,
+.theme-dark .copilot-watch-remove-confirm {
+  .ant-popover-inner {
+    border: 1px solid #343941;
+    background: #1b1d20;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .42);
+  }
+
+  .ant-popover-message-title {
+    color: #f2f4f7;
+  }
+
+  .ant-popover-message > .anticon {
+    color: #e6a817;
+  }
+
+  .ant-popover-buttons .ant-btn:not(.ant-btn-primary) {
+    border-color: #454b55;
+    background: #25282d;
+    color: #e7e9ed;
+  }
+
+  .ant-popover-buttons .ant-btn:not(.ant-btn-primary):hover {
+    border-color: #6a727e;
+    color: #fff;
+  }
+
+  .ant-popover-arrow {
+    border-color: #1b1d20 !important;
+    background: #1b1d20;
+  }
+}
+
 .utility-tool-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -7927,27 +8165,27 @@ body.realdark,
   white-space: nowrap;
 }
 
-.left-rail .saved-prompt-library {
+.saved-prompts-dialog {
   margin-bottom: 0;
   padding-bottom: 12px;
   border-bottom: 0;
 }
 
-.left-rail .saved-prompt-library__head {
+.saved-prompts-dialog .saved-prompt-library__head {
   display: flex;
   align-items: flex-start;
   flex-direction: column;
   gap: 3px;
 }
 
-.left-rail .saved-prompt-library__list {
+.saved-prompts-dialog .saved-prompt-library__list {
   grid-template-columns: 1fr;
   grid-auto-rows: min-content;
   align-content: start;
   max-height: 196px;
 }
 
-.left-rail .saved-prompt-library__item {
+.saved-prompts-dialog .saved-prompt-library__item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 28px;
   align-items: center;
@@ -7958,14 +8196,14 @@ body.realdark,
   transition: border-color 0.18s, background 0.18s, box-shadow 0.18s, transform 0.18s;
 }
 
-.left-rail .saved-prompt-library__item:hover {
+.saved-prompts-dialog .saved-prompt-library__item:hover {
   border-color: var(--qd-accent-border);
   background: var(--qd-panel);
   box-shadow: 0 6px 18px var(--qd-accent-weak);
   transform: translateY(-1px);
 }
 
-.left-rail .saved-prompt-card {
+.saved-prompts-dialog .saved-prompt-card {
   padding: 9px 10px;
 }
 
@@ -8473,7 +8711,8 @@ body.realdark .copilot-modal,
   width: 28px;
   height: 28px;
   border-radius: 6px;
-  background: var(--qd-accent-soft);
+  border: 1px solid var(--qd-border-soft);
+  background: var(--qd-panel-strong);
   color: var(--qd-accent);
   font-size: 14px;
   place-items: center;
@@ -8587,61 +8826,23 @@ body.realdark .copilot-workbench .welcome-prompts button.research-prompt-pill,
 body.dark .copilot-workbench .message-actions button,
 body.realdark .copilot-workbench .message-actions button,
 .theme-dark .copilot-workbench .message-actions button {
-  border-color: rgba(82, 196, 26, 0.26) !important;
-  background: rgba(82, 196, 26, 0.075) !important;
-  color: #a8dc85 !important;
+  border-color: color-mix(in srgb, var(--qd-accent) 28%, rgba(255, 255, 255, 0.1)) !important;
+  background: color-mix(in srgb, var(--qd-accent) 8%, #111311) !important;
+  color: color-mix(in srgb, var(--qd-accent) 76%, #ffffff) !important;
 }
 
 body.dark .copilot-workbench .message-actions button:hover,
 body.realdark .copilot-workbench .message-actions button:hover,
 .theme-dark .copilot-workbench .message-actions button:hover {
-  border-color: rgba(82, 196, 26, 0.5) !important;
-  background: rgba(82, 196, 26, 0.13) !important;
-  color: #c2ef9f !important;
+  border-color: color-mix(in srgb, var(--qd-accent) 52%, rgba(255, 255, 255, 0.12)) !important;
+  background: color-mix(in srgb, var(--qd-accent) 13%, #111311) !important;
+  color: color-mix(in srgb, var(--qd-accent) 64%, #ffffff) !important;
 }
 
 body.dark .followup-suggestions,
 body.realdark .followup-suggestions,
 .theme-dark .followup-suggestions {
   background: #101010;
-}
-
-/* The two rails share the same row tracks so their lower utility panels align. */
-@media (min-width: 1281px) {
-  .copilot-workbench > .left-rail,
-  .copilot-workbench > .right-rail {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) minmax(250px, 36%);
-    gap: 12px;
-  }
-
-  .copilot-workbench .sessions-panel,
-  .copilot-workbench .watch-panel,
-  .copilot-workbench .monitor-panel,
-  .copilot-workbench .saved-prompt-library {
-    min-height: 0;
-    height: auto;
-    margin: 0;
-    flex: none;
-  }
-
-  .copilot-workbench .saved-prompt-library {
-    display: flex;
-    padding-bottom: 13px;
-    flex-direction: column;
-  }
-
-  .copilot-workbench .saved-prompt-library__list,
-  .copilot-workbench .monitor-list {
-    min-height: 0;
-    max-height: none;
-    overflow-y: auto;
-  }
-
-  .copilot-workbench .saved-prompt-library__list {
-    flex: 1;
-  }
 }
 
 @media (max-width: 720px) {
@@ -8652,17 +8853,6 @@ body.realdark .followup-suggestions,
   .copilot-workbench .welcome-prompts button.research-prompt-pill {
     width: 100%;
     text-align: left;
-  }
-}
-
-/* Keep the research canvas usable on smaller desktop and tablet viewports. */
-@media (max-width: 1280px) {
-  .copilot-workbench {
-    grid-template-columns: minmax(220px, 250px) minmax(0, 1fr) !important;
-  }
-
-  .copilot-workbench > .right-rail {
-    display: none !important;
   }
 }
 
@@ -8775,7 +8965,13 @@ body.realdark .followup-suggestions,
 /* Subtle visual polish without changing the existing workbench layout. */
 .copilot-workbench .rail-panel,
 .copilot-workbench .chat-panel {
-  border-radius: 10px;
+  border-radius: 6px;
+}
+
+.copilot-workbench > .chat-panel {
+  width: 100%;
+  max-width: none;
+  justify-self: stretch;
 }
 
 .copilot-workbench .rail-panel {
@@ -8799,14 +8995,14 @@ body.realdark .followup-suggestions,
 .copilot-workbench .watch-card,
 .copilot-workbench .monitor-card,
 .copilot-workbench .saved-prompt-library__item {
-  border-radius: 8px;
-  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+  border-radius: 5px;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
 .copilot-workbench .session-row:hover,
 .copilot-workbench .watch-card:hover,
 .copilot-workbench .saved-prompt-library__item:hover {
-  transform: translateY(-1px);
+  transform: none;
 }
 
 .copilot-workbench .session-row.active,
@@ -8823,13 +9019,34 @@ body.realdark .followup-suggestions,
   font-variant-numeric: tabular-nums;
 }
 
-.copilot-workbench .chat-hero {
-  border-bottom: 1px solid var(--qd-border-soft);
+.copilot-workbench .composer-context-bar {
+  grid-template-columns: max-content minmax(220px, 420px) max-content minmax(140px, 1fr);
+}
+
+.copilot-workbench .context-status {
+  height: auto;
+  min-height: 34px;
 }
 
 .copilot-workbench .messages {
   position: relative;
   isolation: isolate;
+}
+
+.copilot-workbench .messages--welcome {
+  display: flex;
+  flex-direction: column;
+  padding: 32px 28px;
+}
+
+.copilot-workbench .messages--welcome .welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 900px;
+  margin: auto;
+  padding: clamp(20px, 3vh, 36px) 0;
 }
 
 .copilot-workbench .messages::before {
@@ -8838,35 +9055,55 @@ body.realdark .followup-suggestions,
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--qd-accent) 9%, transparent), transparent 33%),
-    linear-gradient(color-mix(in srgb, var(--qd-accent) 3%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--qd-accent) 3%, transparent) 1px, transparent 1px);
-  background-size: auto, 44px 44px, 44px 44px;
+    linear-gradient(rgba(35, 46, 38, 0.026) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(35, 46, 38, 0.026) 1px, transparent 1px);
+  background-size: 44px 44px, 44px 44px;
   mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.32) 72%, transparent);
   pointer-events: none;
 }
 
 .copilot-workbench .welcome > .anticon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
   border: 1px solid color-mix(in srgb, var(--qd-accent) 34%, transparent);
-  background: color-mix(in srgb, var(--qd-accent) 13%, var(--qd-panel));
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--qd-accent) 16%, transparent);
+  border-radius: 5px;
+  background: var(--qd-panel-soft);
+  box-shadow: none;
+  font-size: 20px;
+}
+
+.copilot-workbench .welcome h3 {
+  margin: 12px 0 4px;
+  font-size: 21px;
+  line-height: 1.3;
+}
+
+.copilot-workbench .welcome > p {
+  max-width: 620px;
+  margin: 0 auto;
+  line-height: 1.5;
 }
 
 .copilot-workbench .welcome-prompts {
+  width: 100%;
   gap: 10px;
-  max-width: 780px;
+  max-width: 880px;
 }
 
 .copilot-workbench .welcome-prompts button.research-prompt-pill {
   min-height: 64px !important;
   padding: 10px 12px !important;
-  border-color: color-mix(in srgb, var(--qd-accent) 24%, var(--qd-border)) !important;
+  border-color: var(--qd-border-soft) !important;
+  border-radius: 5px !important;
   background: color-mix(in srgb, var(--qd-panel) 94%, transparent) !important;
 }
 
 .copilot-workbench .welcome-prompts button.research-prompt-pill:hover {
   border-color: color-mix(in srgb, var(--qd-accent) 54%, var(--qd-border)) !important;
-  background: color-mix(in srgb, var(--qd-accent) 10%, var(--qd-panel)) !important;
+  background: var(--qd-panel-strong) !important;
 }
 
 .copilot-workbench .composer {
@@ -8886,7 +9123,7 @@ body.realdark .followup-suggestions,
 .copilot-workbench .professional-report-button,
 .copilot-workbench .session-memory-status {
   min-height: 34px;
-  border-radius: 8px;
+  border-radius: 5px;
 }
 
 .copilot-workbench .research-mode-bar {
@@ -8897,17 +9134,51 @@ body.realdark .followup-suggestions,
 
 .copilot-workbench .research-mode-bar button {
   min-height: 30px;
+  border-radius: 4px;
   border-color: var(--qd-border-soft);
   background: var(--qd-panel-soft);
 }
 
 .copilot-workbench .research-mode-bar button.active {
   border-color: color-mix(in srgb, var(--qd-accent) 46%, var(--qd-border));
-  background: color-mix(in srgb, var(--qd-accent) 11%, var(--qd-panel));
+  background: var(--qd-panel-soft);
+}
+
+.copilot-workbench .welcome .research-mode-bar {
+  justify-content: center;
+  min-width: 0;
+  max-width: 880px;
+  margin: 18px auto 0;
+  padding: 0;
+}
+
+.copilot-workbench .welcome .research-mode-bar button {
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 4px;
+  font-weight: 650;
+}
+
+.copilot-workbench .welcome .research-mode-bar + .welcome-prompts {
+  margin-top: 12px;
+}
+
+@media (max-width: 720px) {
+  .copilot-workbench .messages--welcome {
+    padding: 20px 12px;
+  }
+
+  .copilot-workbench .messages--welcome .welcome {
+    padding: 20px 0;
+  }
+
+  .copilot-workbench .welcome .research-mode-bar {
+    justify-content: flex-start;
+  }
 }
 
 .copilot-workbench .composer textarea {
-  border-radius: 9px;
+  border-radius: 5px;
   background: var(--qd-panel-soft);
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
@@ -8920,24 +9191,39 @@ body.realdark .followup-suggestions,
 .copilot-workbench .composer-actions ::v-deep .ant-btn,
 .copilot-workbench .add-watch ::v-deep .ant-btn {
   height: 34px;
-  border-radius: 8px;
+  border-radius: 4px;
   font-weight: 600;
 }
 
 body.dark .copilot-workbench .messages,
 body.realdark .copilot-workbench .messages,
 .theme-dark .copilot-workbench .messages {
-  background: #080908 !important;
+  background: #080808 !important;
 }
 
 body.dark .copilot-workbench .messages::before,
 body.realdark .copilot-workbench .messages::before,
 .theme-dark .copilot-workbench .messages::before {
   background:
-    radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--qd-accent) 12%, transparent), transparent 34%),
-    linear-gradient(rgba(82, 196, 26, 0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(82, 196, 26, 0.025) 1px, transparent 1px);
-  background-size: auto, 44px 44px, 44px 44px;
+    linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+  background-size: 44px 44px, 44px 44px;
+}
+
+body.dark .copilot-workbench .welcome > .anticon,
+body.realdark .copilot-workbench .welcome > .anticon,
+.theme-dark .copilot-workbench .welcome > .anticon {
+  background: #111111 !important;
+  box-shadow: none !important;
+}
+
+body.dark .copilot-workbench .session-row.active,
+body.dark .copilot-workbench .watch-card.active,
+body.realdark .copilot-workbench .session-row.active,
+body.realdark .copilot-workbench .watch-card.active,
+.theme-dark .copilot-workbench .session-row.active,
+.theme-dark .copilot-workbench .watch-card.active {
+  background: #141414 !important;
 }
 
 body.dark .copilot-workbench .session-row,
@@ -8949,13 +9235,13 @@ body.realdark .copilot-workbench .monitor-card,
 .theme-dark .copilot-workbench .session-row,
 .theme-dark .copilot-workbench .watch-card,
 .theme-dark .copilot-workbench .monitor-card {
-  background: #121312 !important;
+  background: #121212 !important;
 }
 
 body.dark .copilot-workbench .composer,
 body.realdark .copilot-workbench .composer,
 .theme-dark .copilot-workbench .composer {
-  background: #0c0d0c !important;
+  background: #0b0b0b !important;
   box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.16);
 }
 
@@ -8965,6 +9251,213 @@ body.realdark .copilot-workbench .composer textarea,
 body.dark .copilot-workbench .research-mode-bar button,
 body.realdark .copilot-workbench .research-mode-bar button,
 .theme-dark .copilot-workbench .research-mode-bar button {
-  background: #111311 !important;
+  background: #111111 !important;
 }
+
+body.light .copilot-workbench,
+.theme-light .copilot-workbench {
+  --qd-bg: #f4f4f4;
+  --qd-panel: #ffffff;
+  --qd-panel-soft: #f7f7f7;
+  --qd-panel-strong: #eeeeee;
+  --qd-border: rgba(25, 25, 25, 0.14);
+  --qd-border-soft: rgba(25, 25, 25, 0.09);
+  --qd-text: #202020;
+  --qd-text-muted: #696969;
+  --qd-text-subtle: #909090;
+  --qd-shadow: 0 8px 24px rgba(20, 20, 20, 0.055);
+  background: #f4f4f4 !important;
+}
+
+body.light .copilot-workbench .chat-panel,
+body.light .copilot-workbench .rail-panel,
+.theme-light .copilot-workbench .chat-panel,
+.theme-light .copilot-workbench .rail-panel {
+  border-color: var(--qd-border-soft) !important;
+  background: #ffffff !important;
+  box-shadow:
+    0 8px 24px rgba(31, 42, 34, 0.055),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: none;
+}
+
+body.light .copilot-workbench .messages,
+.theme-light .copilot-workbench .messages {
+  background: #fbfcfa !important;
+}
+
+body.light .copilot-workbench .session-row,
+body.light .copilot-workbench .calendar-card,
+body.light .copilot-workbench .watch-card,
+body.light .copilot-workbench .monitor-card,
+body.light .copilot-workbench .welcome-prompts button,
+.theme-light .copilot-workbench .session-row,
+.theme-light .copilot-workbench .calendar-card,
+.theme-light .copilot-workbench .watch-card,
+.theme-light .copilot-workbench .monitor-card,
+.theme-light .copilot-workbench .welcome-prompts button {
+  border-color: var(--qd-border-soft) !important;
+  background: #f8f9f7 !important;
+  box-shadow: none !important;
+}
+
+body.light .copilot-workbench .session-row.active,
+body.light .copilot-workbench .watch-card.active,
+.theme-light .copilot-workbench .session-row.active,
+.theme-light .copilot-workbench .watch-card.active {
+  border-color: color-mix(in srgb, var(--qd-accent) 28%, var(--qd-border)) !important;
+  background: #f8f9f7 !important;
+}
+
+body.light .copilot-workbench .composer,
+.theme-light .copilot-workbench .composer {
+  border-top-color: var(--qd-border-soft) !important;
+  background: #ffffff !important;
+  box-shadow: 0 -8px 20px rgba(31, 42, 34, 0.045) !important;
+}
+
+body.light .copilot-workbench .composer textarea,
+body.light .copilot-workbench .research-mode-bar button,
+.theme-light .copilot-workbench .composer textarea,
+.theme-light .copilot-workbench .research-mode-bar button {
+  border-color: var(--qd-border-soft) !important;
+  background: #f7f8f6 !important;
+}
+
+/* Separate the page canvas from the content cards in both themes. */
+body.dark .copilot-workbench,
+body.realdark .copilot-workbench,
+.theme-dark .copilot-workbench,
+body.dark .copilot-workbench > .left-rail,
+body.dark .copilot-workbench > .right-rail,
+body.realdark .copilot-workbench > .left-rail,
+body.realdark .copilot-workbench > .right-rail,
+.theme-dark .copilot-workbench > .left-rail,
+.theme-dark .copilot-workbench > .right-rail {
+  background: #080808 !important;
+  background-image: none !important;
+}
+
+body.dark .copilot-workbench .rail-panel,
+body.dark .copilot-workbench .chat-panel,
+body.dark .copilot-workbench .composer,
+body.realdark .copilot-workbench .rail-panel,
+body.realdark .copilot-workbench .chat-panel,
+body.realdark .copilot-workbench .composer,
+.theme-dark .copilot-workbench .rail-panel,
+.theme-dark .copilot-workbench .chat-panel,
+.theme-dark .copilot-workbench .composer {
+  background: #141414 !important;
+  background-image: none !important;
+  border-color: #2a2a2a !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+body.light .copilot-workbench,
+.theme-light .copilot-workbench,
+body.light .copilot-workbench > .left-rail,
+body.light .copilot-workbench > .right-rail,
+.theme-light .copilot-workbench > .left-rail,
+.theme-light .copilot-workbench > .right-rail {
+  background: #f4f6f8 !important;
+  background-image: none !important;
+}
+
+body.light .copilot-workbench .rail-panel,
+body.light .copilot-workbench .chat-panel,
+body.light .copilot-workbench .composer,
+.theme-light .copilot-workbench .rail-panel,
+.theme-light .copilot-workbench .chat-panel,
+.theme-light .copilot-workbench .composer {
+  background: #ffffff !important;
+  background-image: none !important;
+  border-color: #e3e7ec !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+.copilot-workbench .sessions-panel,
+.copilot-workbench .research-tools-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.research-tools-tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+
+  ::v-deep .ant-tabs-bar {
+    flex: none;
+    margin-bottom: 12px;
+  }
+
+  ::v-deep .ant-tabs-tab {
+    margin-right: 16px;
+    padding: 10px 0;
+    font-size: 13px;
+  }
+
+  ::v-deep .ant-tabs-extra-content {
+    line-height: 40px;
+  }
+
+  ::v-deep .ant-tabs-content {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  ::v-deep .ant-tabs-tabpane-active {
+    height: 100%;
+  }
+}
+
+.copilot-workbench .research-tools-panel {
+  .watch-panel,
+  .monitor-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .add-watch { flex: none; }
+
+  .watch-list,
+  .monitor-list {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    grid-auto-rows: min-content;
+    align-content: start;
+  }
+}
+
+.saved-prompts-dialog {
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  .saved-prompt-library__list {
+    max-height: ~"min(56vh, 480px)";
+  }
+
+  .saved-prompt-card strong {
+    white-space: normal;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+  }
+
+  .saved-prompt-library__item:hover {
+    box-shadow: none;
+    transform: none;
+  }
+}
+@import "./copilot-workbench-layout.less";
 </style>

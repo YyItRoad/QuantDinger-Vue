@@ -10,158 +10,193 @@
     class="indicator-detail-modal"
   >
     <a-spin :spinning="loading">
-      <div v-if="detail" class="detail-container indicator-detail-modal" :class="{ 'is-dark': isDarkTheme }">
-        <div class="detail-header" :style="headerStyle">
-          <div class="header-cover" v-if="detail.preview_image">
-            <img :src="detail.preview_image" :alt="detail.name" @error="imageError = true" />
-          </div>
-          <div class="header-cover default-cover" v-else>
-            <span class="cover-initials">{{ indicatorInitials }}</span>
-          </div>
+      <div
+        v-if="detail"
+        class="detail-container indicator-detail-modal"
+        :class="{
+          'is-dark': isDarkTheme,
+          'is-indicator-asset': isIndicatorAsset,
+          'is-strategy-asset': isStrategyAsset
+        }"
+      >
+        <div v-if="isIndicatorAsset" class="detail-preview">
+          <img :src="detailPreviewImage" :alt="detail.name" @error="imageError = true" />
+        </div>
+        <div
+          class="detail-header"
+          :class="{
+            'detail-header--indicator': isIndicatorAsset,
+            'detail-header--strategy': isStrategyAsset
+          }"
+        >
           <div class="header-info">
             <div class="strategy-title-row">
               <h2 class="indicator-name">{{ detail.name }}</h2>
+              <a-tag v-if="detail.vip_free" class="detail-vip-free-tag">
+                {{ $t('community.vipFree') }}
+              </a-tag>
               <a-tag v-if="isStrategyAsset" class="strategy-api-badge">
                 {{ $t('community.strategyApiV2') }}
               </a-tag>
             </div>
-            <div class="indicator-meta">
-              <div class="author-info">
-                <a-avatar :src="detail.author.avatar" :size="32" />
-                <span class="author-name">{{ detail.author.nickname || detail.author.username }}</span>
+            <div class="header-summary">
+              <div class="header-summary__identity">
+                <div class="indicator-meta">
+                  <div class="author-info">
+                    <a-avatar :src="detail.author.avatar" :size="30" />
+                    <span class="author-name">{{ detail.author.nickname || detail.author.username }}</span>
+                  </div>
+                  <div class="publish-time">
+                    {{ $t('community.publishedAt') }}: {{ formatDate(detail.created_at) }}
+                  </div>
+                </div>
+                <div v-if="isIndicatorAsset" class="indicator-essential-tags">
+                  <a-tag><a-icon :type="codeHidden ? 'lock' : 'unlock'" /> {{ codeHidden ? $t('community.codeHidden') : $t('community.codeVisible') }}</a-tag>
+                  <a-tag v-if="parameterCount > 0"><a-icon type="sliders" /> {{ parameterLabel }}</a-tag>
+                </div>
               </div>
-              <div class="publish-time">
-                {{ $t('community.publishedAt') }}: {{ formatDate(detail.created_at) }}
+              <div class="indicator-stats">
+                <a-statistic :title="$t('community.downloads')" :value="detail.purchase_count || 0">
+                  <template #prefix>
+                    <a-icon type="download" />
+                  </template>
+                </a-statistic>
+                <a-statistic :title="$t('community.rating')">
+                  <template #formatter>
+                    <span
+                      role="img"
+                      :aria-label="`${$t('community.rating')}: ${Number(detail.avg_rating || 0).toFixed(1)}`"
+                    >
+                      <a-rate aria-hidden="true" :value="detail.avg_rating" disabled allow-half :style="{ fontSize: '13px' }" />
+                    </span>
+                    <span class="rating-text">({{ detail.rating_count || 0 }})</span>
+                  </template>
+                </a-statistic>
+                <a-statistic :title="$t('community.views')" :value="detail.view_count || 0">
+                  <template #prefix>
+                    <a-icon type="eye" />
+                  </template>
+                </a-statistic>
               </div>
-            </div>
-            <div class="indicator-stats">
-              <a-statistic :title="$t('community.downloads')" :value="detail.purchase_count || 0">
-                <template #prefix>
-                  <a-icon type="download" />
-                </template>
-              </a-statistic>
-              <a-statistic :title="$t('community.rating')">
-                <template #formatter>
-                  <span
-                    role="img"
-                    :aria-label="`${$t('community.rating')}: ${Number(detail.avg_rating || 0).toFixed(1)}`"
-                  >
-                    <a-rate aria-hidden="true" :value="detail.avg_rating" disabled allow-half :style="{ fontSize: '14px' }" />
-                  </span>
-                  <span class="rating-text">({{ detail.rating_count || 0 }})</span>
-                </template>
-              </a-statistic>
-              <a-statistic :title="$t('community.views')" :value="detail.view_count || 0">
-                <template #prefix>
-                  <a-icon type="eye" />
-                </template>
-              </a-statistic>
             </div>
           </div>
         </div>
 
         <div class="detail-body">
-          <div class="section">
-            <h3>{{ isStrategyAsset ? $t('community.strategyOverview') : $t('community.description') }}</h3>
-            <p class="description">{{ detail.description || $t('community.noDescription') }}</p>
-          </div>
-
-          <div v-if="isStrategyAsset && strategyContract" class="section strategy-contract-section">
-            <div class="section-heading-row">
-              <div>
-                <h3>{{ $t('community.strategyContract') }}</h3>
-                <p>{{ $t('community.strategyContractHint') }}</p>
+          <div class="detail-top-layout">
+            <div class="detail-top-layout__main">
+              <div class="section overview-section">
+                <h3>{{ isStrategyAsset ? $t('community.strategyOverview') : $t('community.description') }}</h3>
+                <p class="description">{{ detail.description || $t('community.noDescription') }}</p>
               </div>
-              <div class="section-heading-actions">
-                <span class="source-controlled-badge">
-                  <a-icon type="safety-certificate" />
-                  {{ $t('community.sourceControlled') }}
-                </span>
-                <a-tag :color="bindingMode === 'parameterized' ? 'green' : bindingMode === 'fixed' ? 'orange' : 'blue'">
-                  {{ $t(`community.binding.${bindingMode}`) }}
-                </a-tag>
+
+              <div v-if="isStrategyAsset && strategyContract" class="section strategy-contract-section">
+                <div class="section-heading-row strategy-contract-heading">
+                  <h3>{{ $t('community.strategyContract') }}</h3>
+                  <div v-if="bindingMode !== 'unknown'" class="section-heading-actions">
+                    <a-tag :color="bindingMode === 'parameterized' ? 'green' : 'orange'">
+                      {{ $t(`community.binding.${bindingMode}`) }}
+                    </a-tag>
+                  </div>
+                </div>
+
+                <div v-if="strategyContractItems.length" class="strategy-contract-summary">
+                  <div v-for="item in strategyContractItems" :key="item.key" class="strategy-contract-summary__item">
+                    <span>{{ item.label }}</span>
+                    <strong>{{ item.value }}</strong>
+                  </div>
+                </div>
+
+                <div v-if="hasStrategyContractMetadata" class="strategy-contract-metadata">
+                  <div v-if="strategyDependencies.length" class="strategy-contract-metadata__item">
+                    <span>{{ $t('community.contractSignals') }}</span>
+                    <div class="contract-tags">
+                      <a-tag v-for="name in strategyDependencies" :key="`dep-${name}`">{{ name }}</a-tag>
+                    </div>
+                  </div>
+                  <div v-if="(strategyContract.data_fields || []).length" class="strategy-contract-metadata__item">
+                    <span>{{ $t('community.contractData') }}</span>
+                    <div class="contract-tags">
+                      <a-tag v-for="name in (strategyContract.data_fields || [])" :key="`field-${name}`">{{ name.toUpperCase() }}</a-tag>
+                    </div>
+                  </div>
+                  <div v-if="Number(strategyContract.warmup_bars || 0) > 0" class="strategy-contract-metadata__item strategy-contract-metadata__item--warmup">
+                    <span>{{ $t('community.contractWarmup') }}</span>
+                    <strong>{{ $t('community.contractWarmupBars', { count: strategyContract.warmup_bars || 0 }) }}</strong>
+                  </div>
+                </div>
+
+                <div v-if="strategyParameters.length" class="parameter-panel">
+                  <div class="parameter-panel__head">
+                    <div>
+                      <strong>{{ $t('community.contractParameters') }}</strong>
+                      <span>{{ $t('community.contractParametersHint') }}</span>
+                    </div>
+                    <span class="parameter-count">{{ strategyParameters.length }}</span>
+                  </div>
+                  <div class="parameter-grid">
+                    <div v-for="param in visibleStrategyParameters" :key="param.name" class="parameter-item">
+                      <div class="parameter-item__name">
+                        <strong>{{ parameterName(param) }}</strong>
+                        <code>{{ param.name }}</code>
+                      </div>
+                      <div class="parameter-item__value">
+                        <span>{{ $t('community.parameterDefault') }}</span>
+                        <strong>{{ formatContractValue(param.default, param.type) }}</strong>
+                      </div>
+                      <div class="parameter-item__range">
+                        <span>{{ $t('community.parameterRange') }}</span>
+                        <strong>{{ formatParameterRange(param) }}</strong>
+                      </div>
+                    </div>
+                  </div>
+                  <a-button
+                    v-if="strategyParameters.length > parameterPreviewLimit"
+                    type="link"
+                    class="parameter-toggle"
+                    @click="showAllParameters = !showAllParameters">
+                    {{ showAllParameters ? $t('community.showFewerParameters') : $t('community.showAllParameters', { count: strategyParameters.length }) }}
+                    <a-icon :type="showAllParameters ? 'up' : 'down'" />
+                  </a-button>
+                </div>
               </div>
             </div>
 
-            <div class="contract-grid">
-              <div v-for="item in strategyContractItems" :key="item.key" class="contract-card">
-                <div class="contract-card__icon"><a-icon :type="item.icon" /></div>
-                <div class="contract-card__body">
-                  <span>{{ item.label }}</span>
-                  <strong>{{ item.value }}</strong>
-                  <small v-if="item.hint">{{ item.hint }}</small>
+            <div class="section listing-assurance-section">
+              <h3>{{ $t('community.purchaseDetails') }}</h3>
+              <div class="listing-assurance-grid">
+                <div class="listing-assurance-item">
+                  <span>{{ $t('community.codeVisibility') }}</span>
+                  <strong :class="codeHidden ? 'status-hidden' : 'status-visible'">
+                    <a-icon :type="codeHidden ? 'lock' : 'unlock'" />
+                    {{ codeHidden ? $t('community.codeHidden') : $t('community.codeVisible') }}
+                  </strong>
+                </div>
+                <div class="listing-assurance-item">
+                  <span>{{ $t('community.usageScope') }}</span>
+                  <strong>{{ $t('community.accountBoundUse') }}</strong>
+                </div>
+                <div class="listing-assurance-item">
+                  <span>{{ $t('community.updatePolicy') }}</span>
+                  <strong>{{ $t('community.manualSyncUpdates') }}</strong>
+                </div>
+                <div class="listing-assurance-item">
+                  <span>{{ $t('community.compatibility') }}</span>
+                  <strong>{{ isStrategyAsset ? $t('community.strategyApiV2') : $t('community.chartIndicatorCompatibility') }}</strong>
+                </div>
+                <div class="listing-assurance-item">
+                  <span>{{ $t('community.lastUpdated') }}</span>
+                  <strong>{{ formatDate(detail.updated_at || detail.created_at) }}</strong>
                 </div>
               </div>
-            </div>
-
-            <div class="contract-logic-grid">
-              <div class="contract-logic-card">
-                <span class="contract-logic-card__label"><a-icon type="branches" />{{ $t('community.contractSignals') }}</span>
-                <div class="contract-tags">
-                  <a-tag v-for="name in strategyDependencies" :key="`dep-${name}`">{{ name }}</a-tag>
-                  <span v-if="!strategyDependencies.length" class="contract-empty contract-empty--meaningful">
-                    <a-icon type="check-circle" />{{ $t('community.noExternalSignalDependencies') }}
-                  </span>
-                </div>
-              </div>
-              <div class="contract-logic-card">
-                <span class="contract-logic-card__label"><a-icon type="database" />{{ $t('community.contractData') }}</span>
-                <div class="contract-tags">
-                  <a-tag v-for="name in (strategyContract.data_fields || [])" :key="`field-${name}`">{{ name.toUpperCase() }}</a-tag>
-                  <span v-if="!(strategyContract.data_fields || []).length" class="contract-empty contract-empty--meaningful">
-                    <a-icon type="info-circle" />{{ $t('community.noDeclaredMarketData') }}
-                  </span>
-                </div>
-              </div>
-              <div class="contract-logic-card contract-logic-card--warmup">
-                <span class="contract-logic-card__label"><a-icon type="hourglass" />{{ $t('community.contractWarmup') }}</span>
-                <strong>{{ $t('community.contractWarmupBars', { count: strategyContract.warmup_bars || 0 }) }}</strong>
-              </div>
-            </div>
-
-            <div v-if="strategyParameters.length" class="parameter-panel">
-              <div class="parameter-panel__head">
-                <div>
-                  <strong>{{ $t('community.contractParameters') }}</strong>
-                  <span>{{ $t('community.contractParametersHint') }}</span>
-                </div>
-                <span class="parameter-count">{{ strategyParameters.length }}</span>
-              </div>
-              <div class="parameter-grid">
-                <div v-for="param in visibleStrategyParameters" :key="param.name" class="parameter-item">
-                  <div class="parameter-item__name">
-                    <strong>{{ parameterName(param) }}</strong>
-                    <code>{{ param.name }}</code>
-                  </div>
-                  <div class="parameter-item__value">
-                    <span>{{ $t('community.parameterDefault') }}</span>
-                    <strong>{{ formatContractValue(param.default, param.type) }}</strong>
-                  </div>
-                  <div class="parameter-item__range">
-                    <span>{{ $t('community.parameterRange') }}</span>
-                    <strong>{{ formatParameterRange(param) }}</strong>
-                  </div>
-                </div>
-              </div>
-              <a-button
-                v-if="strategyParameters.length > parameterPreviewLimit"
-                type="link"
-                class="parameter-toggle"
-                @click="showAllParameters = !showAllParameters">
-                {{ showAllParameters ? $t('community.showFewerParameters') : $t('community.showAllParameters', { count: strategyParameters.length }) }}
-                <a-icon :type="showAllParameters ? 'up' : 'down'" />
-              </a-button>
             </div>
           </div>
 
           <div class="section strategy-performance-section" v-if="isStrategyAsset">
             <div class="section-heading-row evidence-heading">
-              <div>
-                <h3>{{ $t('community.backtestEvidence') }}</h3>
-                <p>{{ $t('community.backtestEvidenceHint') }}</p>
-              </div>
+              <h3>{{ $t('community.backtestEvidence') }}</h3>
             </div>
-            <div v-if="performance && Number(performance.sample_size || 0) > 0">
+            <div v-if="performance && Number(performance.sample_size || 0) > 0" class="performance-evidence-layout">
               <div v-if="performance.best_run_meta" class="evidence-context">
                 <span class="evidence-context__label">{{ $t('community.representativeRun') }}</span>
                 <div class="evidence-context__tags">
@@ -179,6 +214,32 @@
                     <a-icon :type="Number(performance.live_trade_count || 0) > 0 ? 'check-circle' : 'info-circle'" />
                     {{ Number(performance.live_trade_count || 0) > 0 ? $t('community.liveEvidenceCount', { count: performance.live_trade_count }) : $t('community.noLiveEvidence') }}
                   </span>
+                </div>
+              </div>
+              <div v-if="performance.best_run_meta" class="evidence-meta-grid">
+                <div class="evidence-meta-item">
+                  <span>{{ $t('community.backtestRange') }}</span>
+                  <strong>{{ formatBacktestRange(performance.best_run_meta) }}</strong>
+                </div>
+                <div class="evidence-meta-item">
+                  <span>{{ $t('community.tradeCount') }}</span>
+                  <strong>{{ performance.best_run_meta.trade_count || performance.trade_count || 0 }}</strong>
+                </div>
+                <div class="evidence-meta-item">
+                  <span>{{ $t('community.lastVerified') }}</span>
+                  <strong>{{ formatDate(performance.best_run_meta.verified_at) }}</strong>
+                </div>
+                <div class="evidence-meta-item">
+                  <span>{{ $t('community.dataSource') }}</span>
+                  <strong>{{ formatBacktestDataSource(performance.best_run_meta) }}</strong>
+                </div>
+                <div class="evidence-meta-item">
+                  <span>{{ $t('community.executionCosts') }}</span>
+                  <strong>{{ formatExecutionCosts(performance.best_run_meta) }}</strong>
+                </div>
+                <div class="evidence-meta-item">
+                  <span>{{ $t('community.engineVersion') }}</span>
+                  <strong>{{ performance.best_run_meta.engine_version || '—' }}</strong>
                 </div>
               </div>
               <div class="performance-grid">
@@ -268,39 +329,7 @@
             />
           </div>
 
-          <div class="section indicator-profile-section" v-if="isIndicatorAsset">
-            <h3>{{ $t('community.indicatorProfile') }}</h3>
-            <div class="indicator-profile-grid">
-              <div
-                v-for="item in indicatorProfileItems"
-                :key="item.key"
-                class="profile-item"
-              >
-                <div class="profile-item__icon" :class="item.tone ? 'profile-item__icon--' + item.tone : ''">
-                  <a-icon :type="item.icon" />
-                </div>
-                <div class="profile-item__body">
-                  <span>{{ item.label }}</span>
-                  <strong>{{ item.value }}</strong>
-                </div>
-              </div>
-            </div>
-            <div class="visual-showcase">
-              <div class="visual-showcase__copy">
-                <strong>{{ $t('community.chartOnlyIndicator') }}</strong>
-                <span>{{ $t('community.chartOnlyIndicatorHint') }}</span>
-              </div>
-              <div class="visual-showcase__bars" aria-hidden="true">
-                <span class="visual-line visual-line--fast"></span>
-                <span class="visual-line visual-line--slow"></span>
-                <span class="visual-zone"></span>
-                <span class="visual-dot visual-dot--buy"></span>
-                <span class="visual-dot visual-dot--sell"></span>
-              </div>
-            </div>
-          </div>
-
-          <div class="section">
+          <div class="section reviews-section">
             <h3>{{ $t('community.reviews') }} ({{ comments.total || 0 }})</h3>
             <comment-list
               :comments="comments.items"
@@ -318,30 +347,21 @@
 
         <div class="detail-footer">
           <div class="price-info">
-            <a-tag v-if="detail.vip_free" color="gold" style="margin-right: 8px;">
-              {{ $t('community.vipFree') }}
-            </a-tag>
-            <!--
-              For already-purchased users we show the price the buyer actually
-              paid (your_purchase_price from the API) as the primary number,
-              and mark the current price as a secondary "current price"
-              caption underneath. This avoids the confusing case where the
-              indicator has since been re-priced and the buyer thinks they
-              were charged the wrong amount.
-            -->
             <template v-if="showYourPurchasePrice">
-              <div class="price-line price-line--primary">
-                <span class="price-line__label">{{ $t('community.yourPurchasePrice') }}:</span>
-                <span class="price-badge price-badge--paid">
-                  {{ formatPrice(detail.your_purchase_price) }} {{ $t('community.credits') }}
-                </span>
-              </div>
-              <div
-                v-if="detail.pricing_type !== 'free' && Number(detail.price) > 0"
-                class="price-line price-line--secondary"
-              >
-                <span class="price-line__label">{{ $t('community.currentPrice') }}:</span>
-                <span class="price-current-aside">{{ detail.price }} {{ $t('community.credits') }}</span>
+              <div class="purchase-price-stack">
+                <div class="price-line price-line--primary">
+                  <span class="price-line__label">{{ $t('community.yourPurchasePrice') }}:</span>
+                  <span class="price-badge price-badge--paid">
+                    {{ formatPrice(detail.your_purchase_price) }} {{ $t('community.credits') }}
+                  </span>
+                </div>
+                <div
+                  v-if="detail.pricing_type !== 'free' && Number(detail.price) > 0"
+                  class="price-line price-line--secondary"
+                >
+                  <span class="price-line__label">{{ $t('community.currentPrice') }}:</span>
+                  <span class="price-current-aside">{{ detail.price }} {{ $t('community.credits') }}</span>
+                </div>
               </div>
             </template>
             <template v-else>
@@ -354,6 +374,10 @@
             </template>
           </div>
           <div class="action-buttons">
+            <a-button @click="shareVisible = true">
+              <a-icon type="share-alt" />
+              {{ $t('community.share.action') }}
+            </a-button>
             <a-button v-if="detail.is_own" disabled>
               {{ isStrategyAsset ? $t('community.myStrategy') : $t('community.myIndicator') }}
             </a-button>
@@ -409,18 +433,29 @@
         </div>
       </div>
     </a-spin>
+    <market-share-modal
+      :visible="shareVisible"
+      :detail="detail"
+      :performance="performance"
+      :preview-image="isIndicatorAsset ? detailPreviewImage : ''"
+      :is-dark-theme="isDarkTheme"
+      @close="shareVisible = false"
+    />
   </a-modal>
 </template>
 
 <script>
 import { mapState } from 'vuex'
 import CommentList from './CommentList.vue'
+import MarketShareModal from './MarketShareModal.vue'
 import request from '@/utils/request'
+import fallbackCover from '@/assets/marketplace/indicator-preview-default.svg'
 
 export default {
   name: 'IndicatorDetail',
   components: {
-    CommentList
+    CommentList,
+    MarketShareModal
   },
   props: {
     visible: {
@@ -451,6 +486,7 @@ export default {
       },
       myComment: null,
       imageError: false,
+      shareVisible: false,
       equityChartInst: null,
       equityResizeHandler: null,
       showAllParameters: false,
@@ -488,7 +524,12 @@ export default {
       return !this.isStrategyAsset
     },
     modalWidth () {
-      return this.isStrategyAsset ? 860 : 720
+      return this.isStrategyAsset ? 1120 : 1040
+    },
+    detailPreviewImage () {
+      return this.detail && this.detail.preview_image && !this.imageError
+        ? this.detail.preview_image
+        : fallbackCover
     },
     strategyContract () {
       const contract = (this.detail && (this.detail.marketplace_contract || this.detail.strategy_contract)) ||
@@ -519,64 +560,57 @@ export default {
       if (!this.strategyContract) return []
       const contract = this.strategyContract
       const instruments = contract.instruments || []
-      const instrumentValue = instruments.length
-        ? instruments.map(item => item.symbol || item.instrument_id).filter(Boolean).join(' · ')
-        : (contract.universe_reference || this.$t('community.dynamicUniverse'))
-      const markets = [...new Set(instruments.map(item => item.market).filter(Boolean))]
+      const instrumentValue = instruments.map(item => item.symbol || item.instrument_id).filter(Boolean).join(' · ') || contract.universe_reference
       const marketTypes = [...new Set(instruments.map(item => item.market_type).filter(Boolean))]
-      const strategyTypeKey = contract.strategy_type === 'portfolio' ? 'portfolio' : 'cta'
-      return [
-        {
+      const executionFrequency = contract.execution_frequency || contract.primary_frequency
+      const cadence = [this.formatExecutionMode(contract.execution_mode), executionFrequency].filter(value => value && value !== '—').join(' · ')
+      const confirmationFrequencies = Array.isArray(contract.confirmation_frequencies)
+        ? contract.confirmation_frequencies.filter(Boolean)
+        : []
+      const items = []
+
+      if (instrumentValue) {
+        items.push({
           key: 'instrument',
-          icon: 'global',
           label: this.$t('community.contractInstrument'),
-          value: instrumentValue,
-          hint: markets.join(' · ') || this.$t(`community.strategyType.${strategyTypeKey}`)
-        },
-        {
+          value: instrumentValue
+        })
+      }
+      if (marketTypes.length) {
+        items.push({
           key: 'marketType',
-          icon: 'bank',
           label: this.$t('community.contractMarketType'),
-          value: marketTypes.length
-            ? marketTypes.map(value => this.formatMarketType(value)).join(' · ')
-            : this.$t('community.marketTypeUnspecified'),
-          hint: this.$t(`community.strategyType.${strategyTypeKey}`)
-        },
-        {
-          key: 'executionMode',
-          icon: 'clock-circle',
-          label: this.$t('community.executionMode'),
-          value: this.formatExecutionMode(contract.execution_mode),
-          hint: this.$t('community.marketplaceMetadataOnly')
-        },
-        {
-          key: 'executionFrequency',
-          icon: 'play-circle',
+          value: marketTypes.map(value => this.formatMarketType(value)).join(' · ')
+        })
+      }
+      if (cadence) {
+        items.push({
+          key: 'cadence',
           label: this.$t('community.executionFrequency'),
-          value: contract.execution_frequency || contract.primary_frequency || '—',
-          hint: this.$t('community.sourceControlled')
-        },
-        {
+          value: cadence
+        })
+      }
+      if (confirmationFrequencies.length) {
+        items.push({
           key: 'confirmationFrequencies',
-          icon: 'check-circle',
           label: this.$t('community.confirmationFrequencies'),
-          value: Array.isArray(contract.confirmation_frequencies) && contract.confirmation_frequencies.length
-            ? contract.confirmation_frequencies.join(' · ')
-            : this.$t('community.noConfirmationFrequency'),
-          hint: this.$t('community.sourceControlled')
-        },
-        {
+          value: confirmationFrequencies.join(' · ')
+        })
+      }
+      items.push({
           key: 'leverage',
-          icon: 'dashboard',
           label: this.$t('community.contractLeverage'),
           value: contract.leverage_allowed
             ? this.$t('community.contractMaxLeverage', { value: this.formatLeverage(contract.max_leverage) })
-            : this.$t('community.contractNoLeverage'),
-          hint: contract.leverage_allowed
-            ? this.$t('community.leverageDeclared')
-            : this.$t('community.spotRiskBoundary')
-        }
-      ]
+            : this.$t('community.contractNoLeverage')
+      })
+      return items
+    },
+    hasStrategyContractMetadata () {
+      if (!this.strategyContract) return false
+      return this.strategyDependencies.length > 0 ||
+        (this.strategyContract.data_fields || []).length > 0 ||
+        Number(this.strategyContract.warmup_bars || 0) > 0
     },
     purchaseActionLabel () {
       const isFree = this.detail && (this.detail.pricing_type === 'free' || this.detail.price <= 0)
@@ -599,57 +633,6 @@ export default {
         ? this.$t('community.paramCount', { n: this.parameterCount })
         : this.$t('community.adjustableParams')
     },
-    ratingLabel () {
-      const rating = Number((this.detail && this.detail.avg_rating) || 0)
-      const count = Number((this.detail && this.detail.rating_count) || 0)
-      return rating > 0 ? `${rating.toFixed(1)} / ${count}` : this.$t('community.noRatings')
-    },
-    indicatorProfileItems () {
-      const d = this.detail || {}
-      return [
-        {
-          key: 'source',
-          icon: this.codeHidden ? 'lock' : 'unlock',
-          tone: this.codeHidden ? 'warning' : 'success',
-          label: this.$t('community.codeVisibility'),
-          value: this.codeHidden ? this.$t('community.codeHidden') : this.$t('community.codeVisible')
-        },
-        {
-          key: 'params',
-          icon: 'sliders',
-          tone: 'primary',
-          label: this.$t('community.parameters'),
-          value: this.parameterLabel
-        },
-        {
-          key: 'markers',
-          icon: 'environment',
-          tone: 'success',
-          label: this.$t('community.chartMarkers'),
-          value: this.$t('community.visualSignals')
-        },
-        {
-          key: 'layers',
-          icon: 'block',
-          tone: 'gold',
-          label: this.$t('community.overlayLayers'),
-          value: this.$t('community.chartAnnotations')
-        },
-        {
-          key: 'downloads',
-          icon: 'download',
-          label: this.$t('community.downloads'),
-          value: String(d.purchase_count || 0)
-        },
-        {
-          key: 'rating',
-          icon: 'star',
-          tone: 'gold',
-          label: this.$t('community.rating'),
-          value: this.ratingLabel
-        }
-      ]
-    },
     localCopyMissing () {
       return !!(this.detail && this.detail.is_purchased && this.detail.local_copy_missing)
     },
@@ -669,31 +652,6 @@ export default {
     hasEquityCurve () {
       return this.performance && Array.isArray(this.performance.equity_curve) &&
         this.performance.equity_curve.length > 1
-    },
-    headerStyle () {
-      if (!this.detail) return {}
-      const gradients = [
-        'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-        'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
-        'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)',
-        'linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)',
-        'linear-gradient(135deg, #fa709a 0%, #fee140 100%)',
-        'linear-gradient(135deg, #89f7fe 0%, #66a6ff 100%)'
-      ]
-      const index = (this.detail.id || 0) % gradients.length
-      return { background: gradients[index] }
-    },
-    indicatorInitials () {
-      if (!this.detail) return ''
-      const name = this.detail.name || 'I'
-      if (/[\u4e00-\u9fa5]/.test(name)) {
-        return name.slice(0, 2)
-      }
-      const words = name.split(/\s+/)
-      if (words.length >= 2) {
-        return (words[0][0] + words[1][0]).toUpperCase()
-      }
-      return name.slice(0, 2).toUpperCase()
     }
   },
   watch: {
@@ -721,12 +679,15 @@ export default {
       this.performance = null
       this.comments = { items: [], total: 0, page: 1 }
       this.myComment = null
+      this.imageError = false
+      this.shareVisible = false
       this.showAllParameters = false
       this.disposeEquityChart()
     },
 
     async loadDetail () {
       this.loading = true
+      this.imageError = false
       try {
         const res = await request({
           url: `/api/community/indicators/${this.indicatorId}`,
@@ -789,6 +750,9 @@ export default {
         })
         const baseline = ys.length ? ys[0] : 0
         const dark = this.isDarkTheme
+        const primaryColor = getComputedStyle(document.documentElement).getPropertyValue('--primary-color').trim() || '#52c41a'
+        const areaTopColor = echarts.color.modifyAlpha(primaryColor, dark ? 0.24 : 0.18)
+        const areaBottomColor = echarts.color.modifyAlpha(primaryColor, dark ? 0.015 : 0.025)
         const axisLabelColor = dark ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.45)'
         const splitLineColor = dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'
         const axisLineColor = dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'
@@ -824,7 +788,7 @@ export default {
             smooth: true,
             showSymbol: false,
             data: ys,
-            lineStyle: { width: 2, color: 'var(--primary-color, #1890ff)' },
+            lineStyle: { width: 2, color: primaryColor },
             areaStyle: {
               color: {
                 type: 'linear',
@@ -833,8 +797,8 @@ export default {
                 x2: 0,
                 y2: 1,
                 colorStops: [
-                  { offset: 0, color: 'rgba(24, 144, 255, 0.32)' },
-                  { offset: 1, color: 'rgba(24, 144, 255, 0.02)' }
+                  { offset: 0, color: areaTopColor },
+                  { offset: 1, color: areaBottomColor }
                 ]
               },
               origin: baseline
@@ -1149,6 +1113,23 @@ export default {
       if (!days || days <= 0) return ''
       return this.$t('community.backtestDurationDays', { days })
     },
+    formatBacktestRange (meta) {
+      const start = meta && meta.start_date
+      const end = meta && meta.end_date
+      if (!start && !end) return '—'
+      return [start || '—', end || '—'].join(' – ')
+    },
+    formatBacktestDataSource (meta) {
+      if (!meta) return '—'
+      return meta.data_source || meta.data_kind || '—'
+    },
+    formatExecutionCosts (meta) {
+      const toPercent = value => `${(Number(value || 0) * 100).toFixed(2)}%`
+      return this.$t('community.executionCostsValue', {
+        commission: toPercent(meta && meta.commission),
+        slippage: toPercent(meta && meta.slippage)
+      })
+    },
     parameterName (param) {
       if (param.label_key && this.$te(param.label_key)) return this.$t(param.label_key)
       return param.label || param.name
@@ -1193,7 +1174,22 @@ export default {
   .detail-container {
     display: flex;
     flex-direction: column;
-    max-height: 80vh;
+    max-height: 90vh;
+  }
+
+  .detail-preview {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    flex-shrink: 0;
+    overflow: hidden;
+    background: #111;
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
   }
 
   .detail-header {
@@ -1202,6 +1198,18 @@ export default {
     padding: 16px 20px;
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     color: #fff;
+
+    &--indicator {
+      border-bottom: 1px solid #ededed;
+      background: #fff;
+      color: #262626;
+    }
+
+    &--strategy {
+      border-bottom: 1px solid #ededed;
+      background: #fff;
+      color: #262626;
+    }
 
     .header-cover {
       width: 156px;
@@ -1245,6 +1253,18 @@ export default {
 
         .indicator-name {
           margin-bottom: 0;
+        }
+
+        .detail-vip-free-tag {
+          flex: 0 0 auto;
+          margin: 0;
+          border-color: rgba(250, 173, 20, 0.38);
+          border-radius: 9px;
+          background: rgba(250, 173, 20, 0.16);
+          color: #d48806;
+          font-size: 10px;
+          font-weight: 700;
+          line-height: 18px;
         }
 
         .strategy-api-badge {
@@ -1306,6 +1326,56 @@ export default {
           opacity: 0.8;
         }
       }
+
+      .indicator-essential-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 10px;
+
+        .ant-tag {
+          margin: 0;
+          border-color: #e0e0e0;
+          background: #f5f5f5;
+          color: #595959;
+        }
+      }
+    }
+
+    &--indicator,
+    &--strategy {
+      .header-info {
+        .indicator-name,
+        .author-name {
+          color: #1f1f1f;
+        }
+
+        .indicator-meta .publish-time {
+          color: #8c8c8c;
+          opacity: 1;
+        }
+
+        .indicator-stats ::v-deep .ant-statistic {
+          .ant-statistic-title {
+            color: #8c8c8c;
+          }
+
+          .ant-statistic-content {
+            color: #262626;
+          }
+        }
+
+        .indicator-stats .rating-text {
+          color: #8c8c8c;
+          opacity: 1;
+        }
+      }
+    }
+
+    &--strategy .header-info .strategy-title-row .strategy-api-badge {
+      border-color: rgba(82, 196, 26, 0.28);
+      background: rgba(82, 196, 26, 0.08);
+      color: #389e0d;
     }
   }
 
@@ -1526,61 +1596,71 @@ export default {
     }
 
     .strategy-contract-section {
-      padding: 16px;
-      border: 1px solid rgba(24, 144, 255, 0.16);
-      border-radius: 10px;
-      background: linear-gradient(145deg, rgba(24, 144, 255, 0.055), rgba(82, 196, 26, 0.025));
+      padding-top: 2px;
     }
 
-    .source-controlled-badge {
-      flex: 0 0 auto;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 9px;
-      border-radius: 999px;
-      background: rgba(82, 196, 26, 0.1);
-      color: #389e0d;
-      font-size: 12px;
-      font-weight: 600;
-    }
-
-    .contract-grid {
+    .listing-assurance-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
     }
 
-    .contract-card {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
+    .listing-assurance-item,
+    .evidence-meta-item {
       min-width: 0;
-      padding: 12px;
-      border: 1px solid rgba(0, 0, 0, 0.06);
-      border-radius: 8px;
-      background: rgba(255, 255, 255, 0.78);
+      padding: 10px 11px;
+      border: 1px solid rgba(15, 23, 42, 0.07);
+      border-radius: 7px;
+      background: #f8fafc;
 
-      &__icon {
-        flex: 0 0 30px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 30px;
-        height: 30px;
-        border-radius: 7px;
-        background: rgba(24, 144, 255, 0.1);
-        color: var(--primary-color, #1890ff);
+      span,
+      strong {
+        display: block;
       }
 
-      &__body {
+      span {
+        margin-bottom: 4px;
+        color: rgba(15, 23, 42, 0.5);
+        font-size: 11px;
+      }
+
+      strong {
+        overflow: hidden;
+        color: rgba(15, 23, 42, 0.86);
+        font-size: 12px;
+        line-height: 1.45;
+        text-overflow: ellipsis;
+      }
+
+      .status-visible { color: #389e0d; }
+      .status-hidden { color: #d48806; }
+    }
+
+    .strategy-contract-heading {
+      align-items: center;
+      margin-bottom: 4px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+
+      h3 {
+        margin: 0;
+      }
+    }
+
+    .strategy-contract-summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      column-gap: 22px;
+      row-gap: 12px;
+      padding: 14px 0 4px;
+
+      &__item {
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: 3px;
 
-        span,
-        small {
+        span {
           color: rgba(0, 0, 0, 0.45);
           font-size: 11px;
           line-height: 1.4;
@@ -1588,44 +1668,38 @@ export default {
 
         strong {
           overflow: hidden;
-          color: rgba(0, 0, 0, 0.85);
-          font-size: 14px;
-          line-height: 1.45;
+          color: rgba(0, 0, 0, 0.82);
+          font-size: 13px;
+          line-height: 1.5;
           text-overflow: ellipsis;
         }
       }
     }
 
-    .contract-logic-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) 140px;
-      gap: 10px;
-      margin-top: 10px;
-    }
-
-    .contract-logic-card {
+    .strategy-contract-metadata {
       display: flex;
-      min-height: 70px;
-      flex-direction: column;
-      justify-content: center;
-      min-width: 0;
-      padding: 11px 12px;
-      border: 1px solid rgba(0, 0, 0, 0.055);
-      border-radius: 8px;
-      background: rgba(0, 0, 0, 0.025);
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 22px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed rgba(0, 0, 0, 0.08);
 
-      &__label {
-        display: inline-flex;
+      &__item {
+        min-width: 0;
+        display: flex;
         align-items: center;
-        gap: 5px;
-        margin-bottom: 7px;
-        color: rgba(0, 0, 0, 0.48);
-        font-size: 11px;
-      }
+        gap: 8px;
 
-      &--warmup strong {
-        color: rgba(0, 0, 0, 0.82);
-        font-size: 14px;
+        > span {
+          color: rgba(0, 0, 0, 0.45);
+          font-size: 11px;
+        }
+
+        > strong {
+          color: rgba(0, 0, 0, 0.85);
+          font-size: 12px;
+        }
       }
     }
 
@@ -1640,22 +1714,6 @@ export default {
         background: rgba(24, 144, 255, 0.09);
         color: #096dd9;
         font-size: 11px;
-      }
-    }
-
-    .contract-empty {
-      color: rgba(0, 0, 0, 0.3);
-
-      &--meaningful {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        color: rgba(0, 0, 0, 0.55);
-        font-size: 11px;
-
-        .anticon {
-          color: #52c41a;
-        }
       }
     }
 
@@ -1863,6 +1921,13 @@ export default {
       }
     }
 
+    .evidence-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
     .applicable-row {
       display: flex;
       align-items: center;
@@ -2017,13 +2082,28 @@ export default {
   .detail-footer {
     .price-info {
       display: flex;
-      flex-direction: column;
-      gap: 4px;
+      align-items: center;
+      flex-direction: row;
+      gap: 12px;
+      min-width: 0;
+
+      .vip-price-tag {
+        flex: 0 0 auto;
+        margin: 0;
+      }
+
+      .purchase-price-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
 
       .price-line {
         display: flex;
         align-items: baseline;
-        gap: 8px;
+        gap: 6px;
+        min-width: 0;
 
         &__label {
           font-size: 12px;
@@ -2032,9 +2112,10 @@ export default {
       }
 
       .price-line--primary .price-badge--paid {
-        font-size: 20px;
+        font-size: 18px;
         font-weight: 600;
         color: #f5222d;
+        line-height: 1.2;
       }
 
       .price-line--secondary .price-current-aside {
@@ -2049,6 +2130,54 @@ export default {
 // Dark theme: scoped overrides beat the light-theme rules above because
 // `.is-dark` adds an extra class on the same [data-v] subtree.
 .detail-container.is-dark {
+  .detail-preview {
+    background: #111;
+  }
+
+  .detail-header--indicator {
+    border-color: #303030;
+    background: #1f1f1f;
+    color: #e5e5e5;
+
+    .header-info {
+      .indicator-name { color: #f0f0f0; }
+      .publish-time { color: #8c8c8c; }
+
+      .indicator-stats ::v-deep .ant-statistic {
+        .ant-statistic-title { color: #8c8c8c; }
+        .ant-statistic-content { color: #e5e5e5; }
+      }
+
+      .indicator-essential-tags .ant-tag {
+        border-color: #383838;
+        background: #282828;
+        color: #bdbdbd;
+      }
+    }
+  }
+
+  .detail-header--strategy {
+    border-color: #303030;
+    background: #1f1f1f;
+    color: #e5e5e5;
+
+    .header-info {
+      .indicator-name { color: #f0f0f0; }
+      .publish-time { color: #8c8c8c; }
+
+      .strategy-api-badge {
+        border-color: color-mix(in srgb, var(--primary-color, #1890ff) 32%, transparent);
+        background: color-mix(in srgb, var(--primary-color, #1890ff) 12%, transparent);
+        color: var(--primary-color-hover, #69c0ff);
+      }
+
+      .indicator-stats ::v-deep .ant-statistic {
+        .ant-statistic-title { color: #8c8c8c; }
+        .ant-statistic-content { color: #e5e5e5; }
+      }
+    }
+  }
+
   .detail-body {
     background: #1a1a1a;
 
@@ -2066,49 +2195,44 @@ export default {
     }
 
     .strategy-contract-section {
-      border-color: #373d37;
-      background: linear-gradient(145deg, #202320, #202020);
+      background: transparent;
     }
 
-    .source-controlled-badge {
-      background: rgba(82, 196, 26, 0.16);
-      color: #95de64;
+    .strategy-contract-heading {
+      border-color: #303030;
     }
 
-    .contract-card,
     .parameter-item {
       border-color: #383838;
       background: #292929;
     }
 
-    .contract-card__body {
-      span,
-      small { color: rgba(255, 255, 255, 0.45); }
+    .strategy-contract-summary__item {
+      span { color: rgba(255, 255, 255, 0.45); }
       strong { color: rgba(255, 255, 255, 0.88); }
     }
 
-    .contract-card__icon {
-      background: rgba(82, 196, 26, 0.12);
-      color: #8fd96a;
-    }
-
-    .contract-logic-card,
     .evidence-context {
       border-color: #363636;
       background: #262626;
     }
 
-    .contract-logic-card {
-      &__label { color: rgba(255, 255, 255, 0.48); }
-      &--warmup strong { color: rgba(255, 255, 255, 0.86); }
+    .listing-assurance-item,
+    .evidence-meta-item {
+      border-color: #363636;
+      background: #262626;
+
+      span { color: rgba(255, 255, 255, 0.46); }
+      strong { color: rgba(255, 255, 255, 0.86); }
+      .status-visible { color: #95de64; }
+      .status-hidden { color: #ffd666; }
     }
 
-    .contract-empty--meaningful {
-      color: rgba(255, 255, 255, 0.62);
+    .strategy-contract-metadata {
+      border-color: #303030;
 
-      .anticon {
-        color: #95de64;
-      }
+      &__item > span { color: rgba(255, 255, 255, 0.45); }
+      &__item > strong { color: rgba(255, 255, 255, 0.86); }
     }
 
     .contract-tags .ant-tag {
@@ -2122,7 +2246,10 @@ export default {
       &__head {
         strong { color: rgba(255, 255, 255, 0.88); }
         span { color: rgba(255, 255, 255, 0.46); }
-        .parameter-count { background: rgba(82, 196, 26, 0.14); color: #95de64; }
+        .parameter-count {
+          background: color-mix(in srgb, var(--primary-color, #1890ff) 14%, transparent);
+          color: var(--primary-color-hover, #69c0ff);
+        }
       }
     }
 
@@ -2310,12 +2437,363 @@ export default {
   }
 }
 
+.indicator-detail-modal {
+  &.detail-container {
+    max-height: 88vh;
+    background: #fff;
+    color: #1f2937;
+    font-size: 14px;
+  }
+
+  &.is-indicator-asset {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(330px, 0.9fr);
+    grid-template-rows: 300px minmax(0, 1fr) auto;
+
+    .detail-preview {
+      grid-column: 1;
+      grid-row: 1;
+      height: 300px;
+    }
+
+    .detail-header {
+      grid-column: 2;
+      grid-row: 1;
+      align-items: center;
+      border-bottom: 0;
+      border-left: 1px solid #e9edf2;
+    }
+
+    .detail-header .header-summary {
+      align-items: stretch;
+      flex-direction: column;
+    }
+
+    .detail-header .indicator-stats {
+      width: 100%;
+      padding-top: 12px;
+      padding-left: 0;
+      border-top: 1px solid #edf0f3;
+      border-left: 0;
+      grid-template-columns: 54px minmax(128px, 1fr) 54px;
+    }
+
+    .detail-body,
+    .detail-footer {
+      grid-column: ~"1 / 3";
+    }
+  }
+
+  .detail-preview {
+    aspect-ratio: auto;
+    border-bottom: 1px solid #e9edf2;
+
+    img {
+      object-fit: cover;
+      object-position: center;
+    }
+  }
+
+  .detail-header {
+    padding: 20px 24px;
+
+    .header-info {
+      width: 100%;
+      min-width: 0;
+    }
+
+    .header-info .strategy-title-row {
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .header-info .indicator-name {
+      color: #182230;
+      font-size: 22px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      line-height: 1.3;
+    }
+
+    .header-summary {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .header-summary__identity {
+      min-width: 0;
+    }
+
+    .header-info .indicator-meta {
+      gap: 12px;
+      margin-bottom: 0;
+      color: #667085;
+    }
+
+    .header-info .indicator-meta .author-info .author-name {
+      color: #344054;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .header-info .indicator-meta .publish-time {
+      color: #98a2b3;
+      font-size: 12px;
+    }
+
+    .header-info .indicator-essential-tags {
+      gap: 5px;
+      margin: 9px 0 0;
+
+      .ant-tag {
+        height: 22px;
+        margin: 0;
+        padding: 0 7px;
+        border-color: #e4e7ec;
+        border-radius: 5px;
+        background: #f9fafb;
+        color: #667085;
+        font-size: 11px;
+        line-height: 20px;
+      }
+    }
+
+    .indicator-stats {
+      display: grid;
+      grid-template-columns: 56px minmax(142px, auto) 56px;
+      align-items: end;
+      gap: 12px;
+      flex: 0 0 auto;
+      padding-left: 20px;
+      border-left: 1px solid #edf0f3;
+
+      ::v-deep .ant-statistic {
+        min-width: 0;
+
+        .ant-statistic-title {
+          margin-bottom: 2px;
+          color: #98a2b3;
+          font-size: 11px;
+          line-height: 1.35;
+        }
+
+        .ant-statistic-content {
+          color: #344054;
+          font-size: 14px;
+          line-height: 1.4;
+          white-space: nowrap;
+        }
+      }
+
+      .rating-text {
+        margin-left: 3px;
+        color: #98a2b3;
+        font-size: 11px;
+      }
+    }
+  }
+
+  .detail-body {
+    padding: 20px 24px 26px;
+    background: #fff;
+
+    .section {
+      margin-bottom: 24px;
+
+      &:last-child {
+        margin-bottom: 0;
+      }
+
+      h3 {
+        margin: 0 0 10px;
+        padding: 0 0 9px;
+        border-color: #eaecf0;
+        color: #182230;
+        font-size: 16px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+        line-height: 1.4;
+      }
+
+      .description {
+        margin: 0;
+        color: #667085;
+        font-size: 13px;
+        line-height: 1.75;
+      }
+    }
+
+    .strategy-contract-heading {
+      margin-bottom: 0;
+    }
+
+    .listing-assurance-grid {
+      gap: 0;
+      padding: 0 4px;
+      overflow: hidden;
+      border: 1px solid #e7eaf0;
+      border-radius: 10px;
+      background: #f8fafc;
+    }
+
+    .listing-assurance-item {
+      padding: 12px 13px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+
+      & + .listing-assurance-item {
+        border-left: 1px solid #e7eaf0;
+      }
+
+      span {
+        margin-bottom: 5px;
+        color: #98a2b3;
+        font-size: 10px;
+        letter-spacing: 0.02em;
+      }
+
+      strong {
+        color: #344054;
+        font-size: 12px;
+        font-weight: 600;
+      }
+    }
+
+    .evidence-context {
+      margin-bottom: 10px;
+      padding: 10px 13px;
+      border-color: #e7eaf0;
+      border-radius: 9px;
+      background: #f8fafc;
+    }
+
+    .evidence-meta-grid {
+      gap: 0;
+      margin-bottom: 10px;
+      overflow: hidden;
+      border: 1px solid #e7eaf0;
+      border-radius: 9px;
+      background: #fff;
+    }
+
+    .evidence-meta-item {
+      padding: 11px 13px;
+      border: 0;
+      border-right: 1px solid #edf0f3;
+      border-bottom: 1px solid #edf0f3;
+      border-radius: 0;
+      background: transparent;
+
+      &:nth-child(3n) {
+        border-right: 0;
+      }
+
+      &:nth-child(n + 4) {
+        border-bottom: 0;
+      }
+
+      span {
+        margin-bottom: 4px;
+        color: #98a2b3;
+        font-size: 10px;
+      }
+
+      strong {
+        color: #344054;
+        font-size: 12px;
+        font-weight: 600;
+      }
+    }
+
+    .performance-grid {
+      gap: 8px;
+
+      .perf-item {
+        min-height: 78px;
+        padding: 12px 9px;
+        border: 1px solid #edf0f3;
+        border-radius: 9px;
+        background: #f8fafc;
+
+        .perf-label {
+          margin-bottom: 6px;
+          color: #98a2b3;
+          font-size: 11px;
+        }
+
+        .perf-value {
+          font-size: 19px;
+          font-weight: 650;
+          letter-spacing: -0.01em;
+        }
+      }
+    }
+  }
+
+  .detail-footer {
+    min-height: 64px;
+    padding: 11px 24px;
+    border-color: #e9edf2;
+    background: #fff;
+
+    .price-info {
+      .free-badge,
+      .price-badge,
+      .price-line--primary .price-badge--paid {
+        font-size: 18px;
+      }
+    }
+
+    .action-buttons {
+      gap: 8px;
+
+      .ant-btn {
+        min-width: 92px;
+        height: 36px;
+        border-radius: 7px;
+      }
+    }
+  }
+}
+
 @media (max-width: 760px) {
   .indicator-detail-modal {
+    &.is-indicator-asset {
+      display: flex;
+
+      .detail-preview {
+        width: 100%;
+        height: 220px;
+      }
+
+      .detail-header {
+        border-left: 0;
+        border-bottom: 1px solid #e9edf2;
+      }
+    }
+
     .detail-header {
+      padding: 16px;
+
       .header-cover {
         width: 112px;
         height: 96px;
+      }
+
+      .header-summary {
+        align-items: stretch;
+        flex-direction: column;
+      }
+
+      .indicator-stats {
+        width: 100%;
+        padding-top: 12px;
+        padding-left: 0;
+        border-top: 1px solid #edf0f3;
+        border-left: 0;
       }
 
       .indicator-meta,
@@ -2325,14 +2803,37 @@ export default {
     }
 
     .detail-body {
-      .contract-grid,
+      padding: 18px 16px 22px;
+
       .performance-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
 
-      .contract-logic-grid,
       .parameter-grid {
         grid-template-columns: 1fr;
+      }
+
+      .strategy-contract-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .listing-assurance-grid,
+      .evidence-meta-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .listing-assurance-item + .listing-assurance-item {
+        border-left: 0;
+      }
+
+      .listing-assurance-item:nth-child(even),
+      .evidence-meta-item:nth-child(even) {
+        border-left: 1px solid #e7eaf0;
+      }
+
+      .listing-assurance-item:nth-child(n + 3),
+      .evidence-meta-item:nth-child(n + 3) {
+        border-top: 1px solid #e7eaf0;
       }
 
       .evidence-context {
@@ -2348,6 +2849,778 @@ export default {
 
 </style>
 
+<style lang="less">
+.qd-indicator-detail-modal-wrap {
+  .ant-modal {
+    top: 4vh;
+  }
+
+  .ant-modal-content {
+    border: 1px solid #e5e9ef;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 28px 72px rgba(15, 23, 42, 0.2);
+  }
+
+  .ant-spin-nested-loading,
+  .ant-spin-container {
+    height: 100%;
+  }
+
+  .indicator-detail-modal.detail-container {
+    height: ~"min(820px, 88vh)";
+    max-height: 88vh;
+    overflow: hidden;
+    background: #fff;
+    color: #172033;
+    font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  .indicator-detail-modal.is-indicator-asset {
+    display: grid;
+    grid-template-columns: 292px minmax(0, 1fr);
+    grid-template-rows: 216px minmax(0, 1fr) auto;
+
+    .detail-preview {
+      grid-column: 1;
+      grid-row: 1;
+      box-sizing: border-box;
+      width: 100%;
+      height: 216px;
+      padding: 20px 20px 0;
+      border: 0;
+      background: #f6f8fa;
+
+      img {
+        border: 1px solid #e2e7ed;
+        border-radius: 10px;
+        object-fit: cover;
+      }
+    }
+
+    .detail-header {
+      grid-column: 1;
+      grid-row: 2;
+      display: block;
+      min-height: 0;
+      padding: 18px 20px 22px;
+      overflow-y: auto;
+      border: 0;
+      border-right: 1px solid #e6eaf0;
+      background: #f6f8fa;
+    }
+
+    .detail-header .strategy-title-row {
+      margin-bottom: 14px;
+    }
+
+    .detail-header .indicator-name {
+      font-size: 21px;
+      font-weight: 680;
+      line-height: 1.32;
+    }
+
+    .detail-header .header-summary {
+      display: block;
+    }
+
+    .detail-header .indicator-meta {
+      align-items: flex-start;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .detail-header .indicator-essential-tags {
+      margin: 14px 0 0;
+    }
+
+    .detail-header .indicator-stats {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0;
+      width: 100%;
+      margin-top: 18px;
+      padding: 8px 0 0;
+      border: 0;
+      border-top: 1px solid #e3e8ee;
+
+      .ant-statistic {
+        display: grid;
+        grid-template-columns: 84px minmax(0, 1fr);
+        align-items: center;
+        min-height: 42px;
+        border-bottom: 1px solid #e8ecf1;
+      }
+
+      .ant-statistic-title {
+        margin: 0;
+        color: #8994a3;
+        font-size: 11px;
+      }
+
+      .ant-statistic-content {
+        color: #263244;
+        font-size: 13px;
+        text-align: right;
+      }
+    }
+
+    .detail-body {
+      grid-column: 2;
+      grid-row: ~"1 / 3";
+      min-height: 0;
+      padding: 28px 30px 34px;
+      overflow-y: auto;
+      background: #fff;
+    }
+
+    .detail-footer {
+      grid-column: ~"1 / 3";
+      grid-row: 3;
+    }
+  }
+
+  .indicator-detail-modal.is-strategy-asset {
+    .detail-header {
+      padding: 18px 24px 16px;
+      border-bottom: 1px solid #e8ecf1;
+      background: #fff;
+    }
+
+    .detail-header .indicator-name {
+      font-size: 22px;
+      font-weight: 680;
+    }
+
+    .detail-header .header-info .strategy-title-row {
+      margin-bottom: 8px;
+    }
+
+    .detail-header .header-summary {
+      align-items: center;
+    }
+
+    .detail-body {
+      display: block;
+      min-height: 0;
+      padding: 16px 24px 24px;
+      overflow-y: auto;
+      background: #fff;
+    }
+
+    .detail-top-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 260px;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .detail-top-layout__main {
+      min-width: 0;
+    }
+
+    .listing-assurance-section {
+      position: sticky;
+      top: 0;
+      align-self: start;
+      padding: 12px;
+      border: 1px solid #e5e9ef;
+      border-radius: 10px;
+      background: #f7f9fb;
+
+      h3 {
+        margin-bottom: 4px;
+        padding-bottom: 7px;
+      }
+    }
+
+    .listing-assurance-grid {
+      display: block;
+      padding: 0;
+      border: 0;
+      background: transparent;
+    }
+
+    .listing-assurance-item {
+      display: grid;
+      grid-template-columns: 92px minmax(0, 1fr);
+      gap: 10px;
+      align-items: center;
+      min-height: 36px;
+      padding: 5px 0;
+      border: 0 !important;
+      border-bottom: 1px solid #e5e9ef;
+      background: transparent !important;
+
+      &:last-child {
+        border-bottom: 0;
+      }
+
+      span,
+      strong {
+        margin: 0;
+      }
+
+      strong {
+        text-align: right;
+        white-space: normal;
+      }
+    }
+
+    .listing-assurance-item:last-child {
+      grid-column: ~"1 / 3";
+    }
+
+    .strategy-performance-section,
+    .reviews-section {
+      width: 100%;
+    }
+
+    .strategy-performance-section {
+      margin-top: 0;
+      padding-top: 0;
+    }
+
+    .performance-evidence-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 260px;
+      gap: 10px 16px;
+      align-items: start;
+    }
+
+    .performance-evidence-layout .evidence-context,
+    .performance-evidence-layout .evidence-meta-grid {
+      grid-column: 1;
+    }
+
+    .performance-evidence-layout .performance-grid {
+      grid-column: 2;
+      grid-row: ~"1 / span 2";
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      padding: 10px;
+      border-radius: 10px;
+      background: #f7f9fb;
+    }
+
+    .performance-grid .perf-item {
+      min-height: 70px;
+      padding: 9px 7px;
+      border: 0;
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: inset 0 0 0 1px #e8ecf1;
+    }
+
+    .performance-grid .perf-item--score {
+      background: #fffaf1;
+    }
+
+    .evidence-context,
+    .evidence-meta-grid {
+      border-color: #e5e9ef;
+      background: #f7f9fb;
+    }
+
+    .evidence-meta-item {
+      background: #fff;
+    }
+
+    .equity-card {
+      margin-top: 12px;
+    }
+
+    .detail-body .section {
+      margin-bottom: 16px;
+    }
+
+    .detail-body .section h3 {
+      margin-bottom: 8px;
+      padding-bottom: 7px;
+    }
+
+    .overview-section {
+      margin-bottom: 14px;
+
+      .description {
+        line-height: 1.6;
+      }
+    }
+
+    .strategy-contract-heading {
+      margin-bottom: 0;
+      padding-bottom: 6px;
+    }
+
+    .strategy-contract-summary {
+      row-gap: 8px;
+      padding: 10px 0 2px;
+    }
+
+    .strategy-contract-metadata {
+      gap: 6px 16px;
+      margin-top: 8px;
+      padding-top: 8px;
+    }
+
+    .parameter-panel {
+      margin-top: 10px;
+      padding-top: 10px;
+
+      &__head {
+        margin-bottom: 8px;
+      }
+    }
+
+    .parameter-grid {
+      gap: 6px;
+    }
+
+    .parameter-item {
+      padding: 8px 10px;
+    }
+
+    .evidence-heading {
+      margin-bottom: 6px;
+    }
+
+    .evidence-context {
+      margin-bottom: 8px;
+      padding: 8px 10px;
+    }
+
+    .evidence-meta-item {
+      padding: 8px 10px;
+    }
+  }
+
+  .indicator-detail-modal .detail-body {
+    scrollbar-width: thin;
+    scrollbar-color: #c8d0da transparent;
+
+    &::-webkit-scrollbar {
+      width: 7px;
+    }
+
+    &::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      border-radius: 999px;
+      background: #c8d0da;
+    }
+
+    .section {
+      margin-bottom: 24px;
+    }
+
+    .section h3 {
+      margin: 0 0 12px;
+      padding: 0 0 10px;
+      border-bottom: 1px solid #e8ecf1;
+      color: #172033;
+      font-size: 16px;
+      font-weight: 680;
+    }
+
+    .description {
+      color: #637083;
+      font-size: 13px;
+      line-height: 1.75;
+    }
+  }
+
+  .indicator-detail-modal .detail-footer {
+    min-height: 58px;
+    padding: 8px 20px;
+    border-top: 1px solid #e5e9ef;
+    background: #fbfcfd;
+
+    .action-buttons .ant-btn {
+      min-width: 96px;
+      height: 36px;
+      border-radius: 7px;
+      box-shadow: none;
+    }
+  }
+}
+
+.qd-indicator-detail-modal-wrap--dark {
+  .ant-modal-content {
+    border-color: #2b2b2b;
+    background: #141414;
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.58);
+  }
+
+  .ant-modal-close {
+    border-color: #323232;
+    background: #191919;
+    color: #929292;
+    backdrop-filter: none;
+
+    &:hover {
+      border-color: #464646;
+      background: #222;
+      color: #f2f2f2;
+    }
+  }
+
+  .indicator-detail-modal.detail-container {
+    background: #141414;
+    color: #ededed;
+  }
+
+  .indicator-detail-modal.is-indicator-asset {
+    .detail-preview,
+    .detail-header {
+      background: #181818 !important;
+    }
+
+    .detail-preview img {
+      border-color: #303030;
+    }
+
+    .detail-header {
+      border-right-color: #2b2b2b !important;
+    }
+
+    .detail-header .indicator-name,
+    .detail-header .author-name {
+      color: #f1f1f1 !important;
+    }
+
+    .detail-header .publish-time,
+    .detail-header .ant-statistic-title {
+      color: #919191 !important;
+    }
+
+    .detail-header .indicator-stats {
+      border-top-color: #2b2b2b;
+    }
+
+    .detail-header .indicator-stats .ant-statistic {
+      border-bottom-color: #2b2b2b;
+    }
+
+    .detail-header .indicator-stats .ant-statistic-content {
+      color: #f1f1f1 !important;
+    }
+  }
+
+  .indicator-detail-modal.is-strategy-asset {
+    .detail-header {
+      border-bottom-color: #2b2b2b !important;
+      background: #181818 !important;
+    }
+
+    .detail-header .indicator-name,
+    .detail-header .author-name {
+      color: #f1f1f1 !important;
+    }
+
+    .detail-header .publish-time {
+      color: #919191 !important;
+    }
+
+    .listing-assurance-section,
+    .performance-evidence-layout .performance-grid {
+      border-color: #303030;
+      background: #1b1b1b;
+    }
+
+    .listing-assurance-item {
+      border: 0 !important;
+      border-bottom: 1px solid #303030 !important;
+      background: transparent !important;
+
+      span {
+        color: #929292;
+      }
+
+      strong {
+        color: #e7e7e7;
+      }
+    }
+
+    .performance-grid .perf-item,
+    .performance-grid .perf-item--score {
+      background: #222 !important;
+      box-shadow: inset 0 0 0 1px #333;
+    }
+
+    .performance-grid .perf-item--score .perf-value {
+      color: #f5b84b;
+    }
+
+    .evidence-context,
+    .evidence-meta-grid,
+    .evidence-meta-item,
+    .equity-card {
+      border-color: #303030;
+      background: #1b1b1b !important;
+    }
+  }
+
+  .indicator-detail-modal .detail-body {
+    background: #141414 !important;
+    scrollbar-color: #424242 transparent;
+
+    &::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: #424242;
+    }
+
+    .section h3 {
+      border-bottom-color: #2b2b2b;
+      color: #f0f0f0;
+    }
+
+    .description {
+      color: #aaa;
+    }
+
+    .strategy-contract-heading,
+    .strategy-contract-metadata,
+    .parameter-panel {
+      border-color: #2d2d2d;
+    }
+
+    .strategy-contract-summary__item span,
+    .strategy-contract-metadata__item > span,
+    .parameter-item__value span,
+    .parameter-item__range span,
+    .parameter-item__name code,
+    .evidence-meta-item span,
+    .perf-label {
+      color: #929292 !important;
+    }
+
+    .strategy-contract-summary__item strong,
+    .strategy-contract-metadata__item > strong,
+    .parameter-item__name strong,
+    .parameter-item__value strong,
+    .parameter-item__range strong,
+    .evidence-meta-item strong,
+    .equity-card__title {
+      color: #e7e7e7 !important;
+    }
+
+    .parameter-item {
+      border-color: #323232;
+      background: #202020;
+    }
+
+    .perf-value {
+      color: #ededed !important;
+
+      &.positive {
+        color: #6fce7a !important;
+      }
+
+      &.negative {
+        color: #ff7276 !important;
+      }
+    }
+
+    .listing-assurance-item,
+    .listing-assurance-item:nth-child(even),
+    .listing-assurance-item:nth-child(n + 3) {
+      border-top: 0 !important;
+      border-right: 0 !important;
+      border-left: 0 !important;
+      background: transparent !important;
+    }
+
+    .ant-alert-info {
+      border-color: #343434;
+      background: #1d1d1d;
+    }
+  }
+
+  .indicator-detail-modal .detail-footer {
+    border-top-color: #292929;
+    background: #181818 !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .qd-indicator-detail-modal-wrap {
+    .indicator-detail-modal.detail-container {
+      height: 90vh;
+    }
+
+    .indicator-detail-modal.is-indicator-asset {
+      display: flex;
+
+      .detail-preview {
+        width: 100%;
+        height: 220px;
+        padding: 16px 16px 0;
+      }
+
+      .detail-header {
+        width: 100%;
+        overflow: visible;
+        border-right: 0;
+        border-bottom: 1px solid #e5e9ef;
+      }
+
+      .detail-header .indicator-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .detail-header .indicator-stats .ant-statistic {
+        display: block;
+        padding: 8px;
+        border-bottom: 0;
+      }
+    }
+
+    .indicator-detail-modal.is-strategy-asset {
+      .detail-body {
+        display: block;
+      }
+
+      .detail-top-layout {
+        display: block;
+      }
+
+      .listing-assurance-section {
+        position: static;
+      }
+
+      .performance-evidence-layout {
+        display: block;
+      }
+
+      .performance-evidence-layout .performance-grid {
+        margin-top: 12px;
+      }
+    }
+  }
+}
+</style>
+
+<style lang="less">
+.qd-indicator-detail-modal-wrap {
+  .indicator-detail-modal.is-indicator-asset {
+    height: ~"min(700px, 88vh)";
+
+    .detail-top-layout__main {
+      display: flow-root;
+    }
+
+    .detail-body .detail-top-layout__main > .overview-section:last-child {
+      margin-bottom: 30px;
+    }
+
+    .overview-section .description {
+      margin-bottom: 0;
+    }
+
+    .listing-assurance-section > h3 {
+      margin-top: 0;
+    }
+
+    .detail-body > .reviews-section {
+      padding-top: 24px;
+    }
+
+    .listing-assurance-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0;
+      padding: 0;
+      border: 1px solid #e5e9ef;
+      border-radius: 10px;
+      background: #f7f9fb;
+    }
+
+    .listing-assurance-item {
+      display: grid;
+      grid-template-columns: 96px minmax(0, 1fr);
+      gap: 10px;
+      align-items: center;
+      min-height: 52px;
+      padding: 10px 14px;
+      border: 0 !important;
+      border-bottom: 1px solid #e5e9ef !important;
+      background: transparent;
+
+      &:nth-child(odd):not(:last-child) {
+        border-right: 1px solid #e5e9ef !important;
+      }
+
+      &:last-child {
+        grid-column: ~"1 / -1";
+        border-bottom: 0 !important;
+      }
+
+      span {
+        margin: 0;
+        color: #7d8998;
+        font-size: 12px;
+      }
+
+      strong {
+        color: #334155;
+        font-size: 13px;
+        text-align: right;
+        white-space: normal;
+      }
+    }
+
+    .reviews-section .comment-list {
+      font-size: 13px;
+    }
+  }
+}
+
+.qd-indicator-detail-modal-wrap--dark {
+  .indicator-detail-modal.is-indicator-asset {
+    .listing-assurance-grid {
+      border-color: #303030;
+      background: #1b1b1b;
+    }
+
+    .listing-assurance-item {
+      border-bottom-color: #303030;
+
+      &:nth-child(odd):not(:last-child) {
+        border-right-color: #303030 !important;
+      }
+
+      span {
+        color: #929292;
+      }
+
+      strong {
+        color: #e7e7e7;
+      }
+
+      .status-visible {
+        color: #6fce7a;
+      }
+
+      .status-hidden {
+        color: #e9b654;
+      }
+    }
+  }
+
+  .detail-vip-free-tag {
+    border-color: rgba(250, 173, 20, 0.35) !important;
+    background: rgba(250, 173, 20, 0.14) !important;
+    color: #ffd666 !important;
+  }
+}
+</style>
+
 <!--
   Non-scoped global style block.
 
@@ -2361,18 +3634,74 @@ export default {
   the dark-themed page container).
 -->
 <style lang="less">
+.qd-indicator-detail-modal-wrap {
+  .ant-modal {
+    top: 5vh;
+    padding-bottom: 0;
+  }
+
+  .ant-modal-content {
+    overflow: hidden;
+    border-radius: 12px;
+    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.2);
+  }
+
+  .ant-modal-close {
+    top: 12px;
+    right: 12px;
+    width: 38px;
+    height: 38px;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.9);
+    color: rgba(15, 23, 42, 0.62);
+    backdrop-filter: blur(8px);
+
+    &:hover {
+      background: #fff;
+      color: #182230;
+    }
+  }
+
+  .ant-modal-close-x {
+    width: 36px;
+    height: 36px;
+    font-size: 15px;
+    line-height: 36px;
+  }
+}
+
 .qd-indicator-detail-modal-wrap--dark {
   .ant-modal-content {
     background: #1f1f1f;
-    color: rgba(255, 255, 255, 0.85);
+    color: #e5e5e5;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   }
 
   .ant-modal-close {
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(20, 20, 20, 0.82);
     color: rgba(255, 255, 255, 0.65);
 
     &:hover {
+      background: rgba(32, 32, 32, 0.96);
       color: rgba(255, 255, 255, 0.92);
+    }
+  }
+
+  .detail-header.detail-header--indicator,
+  .detail-header.detail-header--strategy {
+    border-color: #303030 !important;
+    background: #1f1f1f !important;
+    color: rgba(255, 255, 255, 0.88) !important;
+
+    .indicator-name,
+    .author-name {
+      color: rgba(255, 255, 255, 0.92) !important;
+    }
+
+    .publish-time {
+      color: rgba(255, 255, 255, 0.58) !important;
     }
   }
 
@@ -2399,12 +3728,12 @@ export default {
     }
 
     .section h3 {
-      color: rgba(255, 255, 255, 0.88);
+      color: #f0f0f0;
       border-color: #303030;
     }
 
     .description {
-      color: rgba(255, 255, 255, 0.65);
+      color: #bdbdbd;
     }
 
     .indicator-profile-grid .profile-item {
@@ -2583,14 +3912,19 @@ export default {
 
   // Comments block in the modal: inherit dark colors.
   .comment-list {
-    color: rgba(255, 255, 255, 0.85);
+    color: #e5e5e5;
 
     .comment-item {
       border-color: #303030;
 
-      .comment-content { color: rgba(255, 255, 255, 0.72); }
+      &.is-mine {
+        background: #202020 !important;
+      }
+
+      .user-name { color: #ededed !important; }
+      .comment-content { color: #c7c7c7; }
       .comment-meta,
-      .comment-time { color: rgba(255, 255, 255, 0.45); }
+      .comment-time { color: #8c8c8c; }
     }
 
     .ant-input,
@@ -2601,6 +3935,229 @@ export default {
       color: rgba(255, 255, 255, 0.85);
 
       &::placeholder { color: rgba(255, 255, 255, 0.35); }
+    }
+  }
+}
+</style>
+
+<style lang="less">
+.qd-indicator-detail-modal-wrap--dark {
+  .ant-modal-content {
+    border-color: #2b2b2b;
+    background: #141414;
+    box-shadow: 0 28px 84px rgba(0, 0, 0, 0.68);
+  }
+
+  .ant-modal-close {
+    border-color: #323232;
+    background: #191919;
+    color: #929292;
+
+    &:hover {
+      border-color: #464646;
+      background: #222;
+      color: #f2f2f2;
+    }
+  }
+
+  .indicator-detail-modal.detail-container,
+  .detail-body {
+    background: #141414 !important;
+    color: #ededed;
+  }
+
+  .detail-header.detail-header--indicator,
+  .detail-header.detail-header--strategy,
+  .detail-footer {
+    border-color: #292929 !important;
+    background: #181818 !important;
+  }
+
+  .indicator-detail-modal.is-indicator-asset {
+    height: ~"min(620px, 84vh)";
+
+    .detail-preview,
+    .detail-header {
+      background: #181818 !important;
+    }
+
+    .detail-header {
+      border-right-color: #2b2b2b !important;
+    }
+
+    .detail-preview img {
+      border-color: #303030 !important;
+    }
+
+    .detail-header .indicator-name,
+    .detail-header .author-name,
+    .detail-header .ant-statistic-content {
+      color: #f1f1f1 !important;
+    }
+
+    .detail-header .publish-time,
+    .detail-header .ant-statistic-title {
+      color: #919191 !important;
+    }
+
+    .detail-header .indicator-stats,
+    .detail-header .indicator-stats .ant-statistic {
+      border-color: #2b2b2b !important;
+    }
+
+    .detail-body {
+      padding: 26px 30px 28px;
+    }
+
+    .overview-section {
+      margin-bottom: 22px;
+    }
+
+    .listing-assurance-section {
+      margin-bottom: 22px;
+      padding-top: 20px;
+      border-top: 1px solid #2b2b2b;
+    }
+
+    .reviews-section {
+      margin-bottom: 0;
+      padding-top: 20px;
+      border-top: 1px solid #2b2b2b;
+    }
+
+    .listing-assurance-grid {
+      border-color: #303030 !important;
+      background: #1b1b1b !important;
+    }
+
+    .listing-assurance-item {
+      border-bottom-color: #303030 !important;
+      border-right-color: #303030 !important;
+    }
+  }
+
+  .indicator-detail-modal.is-strategy-asset {
+    .detail-header {
+      border-bottom-color: #2b2b2b !important;
+      background: #181818 !important;
+    }
+
+    .detail-header .indicator-name,
+    .detail-header .author-name,
+    .detail-header .ant-statistic-content {
+      color: #f1f1f1 !important;
+    }
+
+    .detail-header .publish-time,
+    .detail-header .ant-statistic-title {
+      color: #919191 !important;
+    }
+
+    .strategy-contract-section,
+    .strategy-performance-section,
+    .reviews-section {
+      padding-top: 12px;
+      border-top: 1px solid #2b2b2b;
+    }
+
+    .overview-section {
+      margin-bottom: 14px;
+    }
+
+    .listing-assurance-section,
+    .performance-evidence-layout .performance-grid,
+    .evidence-context,
+    .evidence-meta-grid,
+    .evidence-meta-item,
+    .equity-card {
+      border-color: #303030 !important;
+      background: #1b1b1b !important;
+    }
+
+    .listing-assurance-item {
+      border-color: #303030 !important;
+      background: transparent !important;
+    }
+
+    .performance-grid .perf-item,
+    .performance-grid .perf-item--score {
+      border: 0 !important;
+      background: #222 !important;
+      box-shadow: inset 0 0 0 1px #333;
+    }
+
+    .performance-grid .perf-item--score .perf-value {
+      color: #f5b84b !important;
+    }
+  }
+
+  .indicator-detail-modal .detail-body {
+    scrollbar-color: #424242 transparent;
+
+    .section h3 {
+      border-bottom: 0;
+      color: #f0f0f0;
+    }
+
+    .description {
+      color: #aaa;
+    }
+
+    .strategy-contract-heading,
+    .strategy-contract-metadata,
+    .parameter-panel {
+      border-color: #2d2d2d;
+    }
+
+    .strategy-contract-summary__item span,
+    .strategy-contract-metadata__item > span,
+    .parameter-item__value span,
+    .parameter-item__range span,
+    .parameter-item__name code,
+    .evidence-meta-item span,
+    .perf-label,
+    .listing-assurance-item span {
+      color: #929292 !important;
+    }
+
+    .strategy-contract-summary__item strong,
+    .strategy-contract-metadata__item > strong,
+    .parameter-item__name strong,
+    .parameter-item__value strong,
+    .parameter-item__range strong,
+    .evidence-meta-item strong,
+    .equity-card__title,
+    .listing-assurance-item strong {
+      color: #e7e7e7 !important;
+    }
+
+    .parameter-item {
+      border-color: #323232;
+      background: #202020;
+    }
+
+    .contract-tags .ant-tag {
+      background: #292929;
+      color: #d4d4d4;
+    }
+
+    .ant-alert-info {
+      border-color: #343434;
+      background: #1d1d1d;
+    }
+  }
+
+  .comment-list {
+    color: #e8e8e8;
+
+    .empty-comments {
+      padding: 20px 0 6px;
+    }
+
+    .ant-empty-description,
+    .comment-meta,
+    .comment-time {
+      color: #929292 !important;
     }
   }
 }

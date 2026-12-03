@@ -1,6 +1,7 @@
 const locale = {
   'trading-assistant.notify.discord': 'Discord',
   'trading-assistant.notify.webhook': 'Webhook',
+  'trading-assistant.liveDisclaimer.view': 'View the live trading disclaimer',
   'strategyRuntime.fillContractMetadataUnavailable': 'Contract specifications are unavailable. Fill accounting will retry without guessing the quantity.',
   'strategyRuntime.unsupportedFillContract': 'This contract unit is not supported by the current accounting model.',
   'strategyRuntime.invalidFillQuantity': 'The exchange fill quantity is invalid. Accounting has been deferred.',
@@ -93,6 +94,7 @@ const locale = {
   'strategyCenter.console.performanceOverview': 'Runtime performance',
   'strategyCenter.console.winRateSample': '{wins}/{total} profitable',
   'strategyCenter.console.completedTrades': 'Completed trades',
+  'strategyCenter.console.strategyTotalPnl': 'Total P&L',
   'strategyCenter.console.todayPnlEstimated': 'Opening baseline estimated',
   'strategyCenter.console.todayPnlEstimatedHint': 'No equity snapshot was available near local midnight. This value uses the trade ledger as a temporary opening baseline and becomes exact after continuous snapshots cover a day boundary.',
   'strategyCenter.console.netPnlBasis': 'Realized and unrealized P&L, net of recorded fees',
@@ -126,7 +128,18 @@ const locale = {
   'strategyCenter.editor.directionModeLegacyHint': 'This legacy strategy does not declare its capability. Select a compatibility mode; new strategies should declare direction_mode in metadata.',
   'strategyCenter.editor.directionModeRequired': 'Select a compatibility mode for this legacy swap strategy.',
   'strategyCenter.editor.leverageAutoTitle': 'Perpetual contract leverage',
-  'strategyCenter.editor.leverageAutoHint': 'Enabled automatically for this perpetual strategy. Enter a multiplier from 1× to {max}×; 1× does not amplify exposure.',
+  'strategyCenter.editor.leverageAutoHint': 'Choose from 1× to {max}×. The exchange may apply a lower limit for the instrument, position size, or account.',
+  'strategyCenter.editor.strategyEquityRiskTitle': 'Strategy profit and loss limits',
+  'strategyCenter.editor.strategyEquityRiskHint': 'Calculated from this deployment\'s initial capital. A trigger cancels open orders, queues position closes, and stops the strategy.',
+  'strategyCenter.editor.equityStopLoss': 'Stop after cumulative loss',
+  'strategyCenter.editor.equityTakeProfit': 'Stop after cumulative profit',
+  'strategyCenter.editor.equityStopLossHint': 'Disabled; the strategy can continue through any cumulative loss.',
+  'strategyCenter.editor.equityTakeProfitHint': 'Disabled; the strategy can continue after reaching a profit target.',
+  'strategyCenter.editor.equityTriggerValue': 'Triggers near equity {value} {currency}',
+  'strategyCenter.editor.equityRiskAction': 'Close and stop',
+  'trading-assistant.validation.equityStopLossRequired': 'Enter a strategy stop-loss between 1% and 100%.',
+  'trading-assistant.validation.equityTakeProfitRequired': 'Enter a strategy take-profit between 1% and 1000%.',
+  'strategyV2.invalidEquityRiskLimit': 'The strategy profit or loss limit is invalid.',
   'strategyCenter.editor.maxGrossNotional': 'Maximum gross notional',
   'strategyCenter.editor.maxSymbolGrossNotional': 'Maximum symbol gross notional',
   'strategyCenter.editor.maxMarginEstimate': 'Maximum estimated margin',
@@ -171,6 +184,8 @@ const locale = {
   'strategyRuntime.virtualFillNotificationFailed': 'The virtual trade was recorded, but the notification could not be delivered.',
   'strategyRuntime.virtualLimitOrderOpened': 'The virtual limit order is open and will fill only after the market reaches its price.',
   'strategyRuntime.virtualLimitOrderOpenedNotificationFailed': 'The virtual limit order is open, but its notification could not be delivered.',
+  'strategyRuntime.virtualOrderDeferredMarketClosed': 'The virtual order is queued because the market is closed and will be eligible for matching in the next regular session.',
+  'strategyRuntime.virtualOrderDeferredMarketClosedNotificationFailed': 'The virtual order is queued until the next regular session, but its notification could not be delivered.',
   'strategyV2.stopAndCloseQueued': 'Pause and close request accepted; waiting for execution. Positions have not been confirmed closed.',
   'strategyV2.stopFailed': 'Pause could not be confirmed. Check the latest strategy status and logs before retrying.',
   'strategyV2.stopBeforeDelete': 'The strategy is still running or stopping. Pause it and wait for execution to finish before deleting it.',
@@ -244,6 +259,9 @@ const enUSFallback = locale
 
 const zhCN = {
   ...enUSFallback,
+  'trading-assistant.liveDisclaimer.agree': '我已了解实盘风险，仍选择开启实盘交易',
+  'trading-assistant.liveDisclaimer.view': '查看《实盘交易免责声明》',
+  'strategyCenter.console.strategyTotalPnl': '累计盈亏',
   'strategyRuntime.fillContractMetadataUnavailable': '合约规格暂不可用，成交入账将重试，不会猜测成交数量。',
   'strategyRuntime.unsupportedFillContract': '当前入账模型不支持此合约单位。',
   'strategyRuntime.invalidFillQuantity': '交易所成交数量无效，已暂缓入账。',
@@ -369,7 +387,18 @@ const zhCN = {
   'strategyCenter.editor.directionModeLegacyHint': '该旧策略未声明方向能力，请选择兼容模式；新策略应在元数据中声明 direction_mode。',
   'strategyCenter.editor.directionModeRequired': '请为该旧版合约策略选择兼容模式。',
   'strategyCenter.editor.leverageAutoTitle': '永续合约杠杆',
-  'strategyCenter.editor.leverageAutoHint': '已根据永续合约自动启用。直接填写 1× 至 {max}×；1× 表示不放大敞口。',
+  'strategyCenter.editor.leverageAutoHint': '可设置 1× 至 {max}×；交易所仍可能根据标的、仓位和账户限制实际可用倍数。',
+  'strategyCenter.editor.strategyEquityRiskTitle': '策略级止盈止损',
+  'strategyCenter.editor.strategyEquityRiskHint': '以本次部署的投入资金为基准；触发后撤销挂单、提交平仓并停止策略。',
+  'strategyCenter.editor.equityStopLoss': '累计亏损停止',
+  'strategyCenter.editor.equityTakeProfit': '累计盈利停止',
+  'strategyCenter.editor.equityStopLossHint': '未启用，累计亏损不会自动停止策略。',
+  'strategyCenter.editor.equityTakeProfitHint': '未启用，达到盈利目标后策略仍会继续运行。',
+  'strategyCenter.editor.equityTriggerValue': '净值约到 {value} {currency} 时触发',
+  'strategyCenter.editor.equityRiskAction': '平仓并停止',
+  'trading-assistant.validation.equityStopLossRequired': '策略止损须设置在 1% 至 100% 之间。',
+  'trading-assistant.validation.equityTakeProfitRequired': '策略止盈须设置在 1% 至 1000% 之间。',
+  'strategyV2.invalidEquityRiskLimit': '策略级止盈止损设置无效。',
   'strategyCenter.editor.maxGrossNotional': '最大总名义仓位',
   'strategyCenter.editor.maxSymbolGrossNotional': '单标的最大总名义仓位',
   'strategyCenter.editor.maxMarginEstimate': '最大预估保证金',
@@ -414,6 +443,8 @@ const zhCN = {
   'strategyRuntime.virtualFillNotificationFailed': '虚拟交易已入账，但通知发送失败。',
   'strategyRuntime.virtualLimitOrderOpened': '虚拟限价单已挂出，将在行情触达委托价后成交。',
   'strategyRuntime.virtualLimitOrderOpenedNotificationFailed': '虚拟限价单已挂出，但通知发送失败。',
+  'strategyRuntime.virtualOrderDeferredMarketClosed': '市场当前休市，虚拟订单已排队，将在下一个常规交易时段参与撮合。',
+  'strategyRuntime.virtualOrderDeferredMarketClosedNotificationFailed': '虚拟订单已排队等待下一个常规交易时段，但通知发送失败。',
   'strategyV2.stopAndCloseQueued': '暂停并平仓请求已受理，等待执行，尚未确认平仓完成。',
   'strategyV2.stopFailed': '暂未确认暂停成功，请查看最新策略状态和日志后再重试。',
   'strategyV2.stopBeforeDelete': '策略仍在运行或停止处理中，请先暂停并等待执行完成后再删除。',
@@ -484,8 +515,11 @@ const zhCN = {
 
 const zhTW = {
   ...zhCN,
+  'trading-assistant.liveDisclaimer.agree': '我已瞭解實盤風險，仍選擇開啟實盤交易',
+  'trading-assistant.liveDisclaimer.view': '查看《實盤交易免責聲明》',
+  'strategyCenter.console.strategyTotalPnl': '累計盈虧',
   'strategyCenter.editor.leverageAutoTitle': '永續合約槓桿',
-  'strategyCenter.editor.leverageAutoHint': '已根據永續合約自動啟用。直接填寫 1× 至 {max}×；1× 表示不放大曝險。',
+  'strategyCenter.editor.leverageAutoHint': '可設定 1× 至 {max}×；交易所仍可能依標的、倉位和帳戶限制實際可用倍數。',
   'strategyRuntime.fillContractMetadataUnavailable': '合約規格暫不可用，成交入帳將重試，不會猜測成交數量。',
   'strategyRuntime.unsupportedFillContract': '目前入帳模型不支援此合約單位。',
   'strategyRuntime.invalidFillQuantity': '交易所成交數量無效，已暫緩入帳。',
@@ -496,6 +530,8 @@ const zhTW = {
   'strategyRuntime.virtualFillNotificationFailed': '虛擬交易已入帳，但通知傳送失敗。',
   'strategyRuntime.virtualLimitOrderOpened': '虛擬限價單已掛出，將在行情觸及委託價後成交。',
   'strategyRuntime.virtualLimitOrderOpenedNotificationFailed': '虛擬限價單已掛出，但通知傳送失敗。',
+  'strategyRuntime.virtualOrderDeferredMarketClosed': '市場目前休市，虛擬訂單已排隊，將在下一個常規交易時段參與撮合。',
+  'strategyRuntime.virtualOrderDeferredMarketClosedNotificationFailed': '虛擬訂單已排隊等待下一個常規交易時段，但通知傳送失敗。',
   'strategyV2.stopBeforeDelete': '策略仍在執行或停止處理中，請先暫停並等待執行完成後再刪除。',
   'strategyV2.virtualCloseSettlementFailed': '暫停並平倉時有虛擬持倉未能完成結算。',
   'strategyV2.stoppedAndVirtualCloseCompleted': '策略已暫停，全部虛擬持倉已完成結算',
@@ -580,6 +616,17 @@ const zhTW = {
   'strategyCenter.editor.positionSide': '持倉方向',
   'strategyCenter.editor.positionSideLong': '做多腿',
   'strategyCenter.editor.positionSideShort': '做空腿',
+  'strategyCenter.editor.strategyEquityRiskTitle': '策略級止盈止損',
+  'strategyCenter.editor.strategyEquityRiskHint': '以本次部署的投入資金為基準；觸發後撤銷掛單、提交平倉並停止策略。',
+  'strategyCenter.editor.equityStopLoss': '累計虧損停止',
+  'strategyCenter.editor.equityTakeProfit': '累計獲利停止',
+  'strategyCenter.editor.equityStopLossHint': '未啟用，累計虧損不會自動停止策略。',
+  'strategyCenter.editor.equityTakeProfitHint': '未啟用，達到獲利目標後策略仍會繼續執行。',
+  'strategyCenter.editor.equityTriggerValue': '淨值約到 {value} {currency} 時觸發',
+  'strategyCenter.editor.equityRiskAction': '平倉並停止',
+  'trading-assistant.validation.equityStopLossRequired': '策略止損須設定在 1% 至 100% 之間。',
+  'trading-assistant.validation.equityTakeProfitRequired': '策略止盈須設定在 1% 至 1000% 之間。',
+  'strategyV2.invalidEquityRiskLimit': '策略級止盈止損設定無效。',
   'strategyCenter.gridOrders.tabVirtual': '虛擬掛單',
   'strategyCenter.gridOrders.virtualTitle': '虛擬帳戶網格掛單',
   'strategyCenter.gridOrders.virtualDescription': '策略會在最大同時掛單數內保留多檔獨立限價單；對應虛擬持倉形成後才會出現平倉檔位，全程不會向交易所提交訂單。',
@@ -597,6 +644,18 @@ const zhTW = {
 
 const ja = {
   ...enUSFallback,
+  'strategyCenter.console.strategyTotalPnl': '累計損益',
+  'strategyCenter.editor.strategyEquityRiskTitle': '戦略単位の利確・損切り',
+  'strategyCenter.editor.equityStopLoss': '累積損失で停止',
+  'strategyCenter.editor.equityTakeProfit': '累積利益で停止',
+  'strategyCenter.editor.equityRiskAction': '決済して停止',
+  'strategyCenter.editor.strategyEquityRiskHint': 'このデプロイの初期資金を基準に計算します。到達時に未約定注文を取り消し、決済注文を出して戦略を停止します。',
+  'strategyCenter.editor.equityStopLossHint': '無効です。累積損失では自動停止しません。',
+  'strategyCenter.editor.equityTakeProfitHint': '無効です。利益目標に到達しても戦略は継続します。',
+  'strategyCenter.editor.equityTriggerValue': '純資産が約 {value} {currency} で発動',
+  'trading-assistant.validation.equityStopLossRequired': '戦略の損切りを 1%～100% で入力してください。',
+  'trading-assistant.validation.equityTakeProfitRequired': '戦略の利確を 1%～1000% で入力してください。',
+  'strategyV2.invalidEquityRiskLimit': '戦略の利確または損切り設定が無効です。',
   'trading-assistant.logs.level.all': 'すべて',
   'trading-assistant.logs.level.info': '情報',
   'trading-assistant.logs.level.warning': '警告',
@@ -648,6 +707,18 @@ const ja = {
 
 const ko = {
   ...enUSFallback,
+  'strategyCenter.console.strategyTotalPnl': '누적 손익',
+  'strategyCenter.editor.strategyEquityRiskTitle': '전략 단위 익절·손절',
+  'strategyCenter.editor.equityStopLoss': '누적 손실 시 중지',
+  'strategyCenter.editor.equityTakeProfit': '누적 수익 시 중지',
+  'strategyCenter.editor.equityRiskAction': '청산 후 중지',
+  'strategyCenter.editor.strategyEquityRiskHint': '이 배포의 초기 자금을 기준으로 계산합니다. 도달하면 미체결 주문을 취소하고 청산 주문을 제출한 뒤 전략을 중지합니다.',
+  'strategyCenter.editor.equityStopLossHint': '비활성화됨. 누적 손실로 자동 중지하지 않습니다.',
+  'strategyCenter.editor.equityTakeProfitHint': '비활성화됨. 수익 목표에 도달해도 전략이 계속 실행됩니다.',
+  'strategyCenter.editor.equityTriggerValue': '자산이 약 {value} {currency}일 때 실행',
+  'trading-assistant.validation.equityStopLossRequired': '전략 손절을 1%~100% 사이로 입력하세요.',
+  'trading-assistant.validation.equityTakeProfitRequired': '전략 익절을 1%~1000% 사이로 입력하세요.',
+  'strategyV2.invalidEquityRiskLimit': '전략 익절 또는 손절 설정이 올바르지 않습니다.',
   'trading-assistant.logs.level.all': '전체',
   'trading-assistant.logs.level.info': '정보',
   'trading-assistant.logs.level.warning': '경고',
@@ -695,6 +766,18 @@ const ko = {
 
 const de = {
   ...enUSFallback,
+  'strategyCenter.console.strategyTotalPnl': 'Gesamt-P&L',
+  'strategyCenter.editor.strategyEquityRiskTitle': 'Gewinn- und Verlustlimits der Strategie',
+  'strategyCenter.editor.equityStopLoss': 'Bei kumuliertem Verlust stoppen',
+  'strategyCenter.editor.equityTakeProfit': 'Bei kumuliertem Gewinn stoppen',
+  'strategyCenter.editor.equityRiskAction': 'Schließen und stoppen',
+  'strategyCenter.editor.strategyEquityRiskHint': 'Berechnet aus dem Startkapital dieser Bereitstellung. Beim Auslösen werden offene Aufträge storniert, Positionen geschlossen und die Strategie gestoppt.',
+  'strategyCenter.editor.equityStopLossHint': 'Deaktiviert; kumulierte Verluste stoppen die Strategie nicht automatisch.',
+  'strategyCenter.editor.equityTakeProfitHint': 'Deaktiviert; nach Erreichen des Gewinnziels läuft die Strategie weiter.',
+  'strategyCenter.editor.equityTriggerValue': 'Auslösung bei etwa {value} {currency} Eigenkapital',
+  'trading-assistant.validation.equityStopLossRequired': 'Geben Sie einen Strategie-Stop-Loss zwischen 1% und 100% ein.',
+  'trading-assistant.validation.equityTakeProfitRequired': 'Geben Sie einen Strategie-Take-Profit zwischen 1% und 1000% ein.',
+  'strategyV2.invalidEquityRiskLimit': 'Das Gewinn- oder Verlustlimit der Strategie ist ungültig.',
   'trading-assistant.logs.level.all': 'Alle',
   'trading-assistant.logs.level.info': 'Info',
   'trading-assistant.logs.level.warning': 'Warnung',
@@ -713,6 +796,18 @@ const de = {
 
 const fr = {
   ...enUSFallback,
+  'strategyCenter.console.strategyTotalPnl': 'P&L total',
+  'strategyCenter.editor.strategyEquityRiskTitle': 'Limites de gain et de perte de la stratégie',
+  'strategyCenter.editor.equityStopLoss': 'Arrêt sur perte cumulée',
+  'strategyCenter.editor.equityTakeProfit': 'Arrêt sur gain cumulé',
+  'strategyCenter.editor.equityRiskAction': 'Clôturer et arrêter',
+  'strategyCenter.editor.strategyEquityRiskHint': 'Calculé sur le capital initial de ce déploiement. Le déclenchement annule les ordres ouverts, clôture les positions et arrête la stratégie.',
+  'strategyCenter.editor.equityStopLossHint': 'Désactivé ; une perte cumulée n’arrête pas automatiquement la stratégie.',
+  'strategyCenter.editor.equityTakeProfitHint': 'Désactivé ; la stratégie continue après avoir atteint l’objectif de gain.',
+  'strategyCenter.editor.equityTriggerValue': 'Déclenchement vers une valeur de {value} {currency}',
+  'trading-assistant.validation.equityStopLossRequired': 'Saisissez un stop-loss de stratégie entre 1% et 100%.',
+  'trading-assistant.validation.equityTakeProfitRequired': 'Saisissez un take-profit de stratégie entre 1% et 1000%.',
+  'strategyV2.invalidEquityRiskLimit': 'La limite de gain ou de perte de la stratégie est invalide.',
   'trading-assistant.logs.level.all': 'Tous',
   'trading-assistant.logs.level.info': 'Information',
   'trading-assistant.logs.level.warning': 'Avertissement',
@@ -731,6 +826,18 @@ const fr = {
 
 const ru = {
   ...enUSFallback,
+  'strategyCenter.console.strategyTotalPnl': 'Общий P&L',
+  'strategyCenter.editor.strategyEquityRiskTitle': 'Лимиты прибыли и убытка стратегии',
+  'strategyCenter.editor.equityStopLoss': 'Остановить при совокупном убытке',
+  'strategyCenter.editor.equityTakeProfit': 'Остановить при совокупной прибыли',
+  'strategyCenter.editor.equityRiskAction': 'Закрыть и остановить',
+  'strategyCenter.editor.strategyEquityRiskHint': 'Расчет ведется от начального капитала этого запуска. При срабатывании открытые заявки отменяются, позиции закрываются, а стратегия останавливается.',
+  'strategyCenter.editor.equityStopLossHint': 'Отключено; совокупный убыток не остановит стратегию автоматически.',
+  'strategyCenter.editor.equityTakeProfitHint': 'Отключено; после достижения цели по прибыли стратегия продолжит работу.',
+  'strategyCenter.editor.equityTriggerValue': 'Срабатывание при капитале около {value} {currency}',
+  'trading-assistant.validation.equityStopLossRequired': 'Укажите стоп-лосс стратегии от 1% до 100%.',
+  'trading-assistant.validation.equityTakeProfitRequired': 'Укажите тейк-профит стратегии от 1% до 1000%.',
+  'strategyV2.invalidEquityRiskLimit': 'Лимит прибыли или убытка стратегии недействителен.',
   'trading-assistant.logs.level.all': 'Все',
   'trading-assistant.logs.level.info': 'Информация',
   'trading-assistant.logs.level.warning': 'Предупреждение',
@@ -749,6 +856,18 @@ const ru = {
 
 const vi = {
   ...enUSFallback,
+  'strategyCenter.console.strategyTotalPnl': 'Tổng P&L',
+  'strategyCenter.editor.strategyEquityRiskTitle': 'Giới hạn lãi và lỗ cấp chiến lược',
+  'strategyCenter.editor.equityStopLoss': 'Dừng khi lỗ lũy kế',
+  'strategyCenter.editor.equityTakeProfit': 'Dừng khi lãi lũy kế',
+  'strategyCenter.editor.equityRiskAction': 'Đóng vị thế và dừng',
+  'strategyCenter.editor.strategyEquityRiskHint': 'Tính theo vốn ban đầu của lần triển khai này. Khi kích hoạt, hệ thống hủy lệnh mở, gửi lệnh đóng vị thế và dừng chiến lược.',
+  'strategyCenter.editor.equityStopLossHint': 'Đã tắt; lỗ lũy kế sẽ không tự động dừng chiến lược.',
+  'strategyCenter.editor.equityTakeProfitHint': 'Đã tắt; chiến lược tiếp tục chạy sau khi đạt mục tiêu lợi nhuận.',
+  'strategyCenter.editor.equityTriggerValue': 'Kích hoạt khi vốn khoảng {value} {currency}',
+  'trading-assistant.validation.equityStopLossRequired': 'Nhập mức cắt lỗ chiến lược từ 1% đến 100%.',
+  'trading-assistant.validation.equityTakeProfitRequired': 'Nhập mức chốt lời chiến lược từ 1% đến 1000%.',
+  'strategyV2.invalidEquityRiskLimit': 'Giới hạn lãi hoặc lỗ của chiến lược không hợp lệ.',
   'trading-assistant.logs.level.all': 'Tất cả',
   'trading-assistant.logs.level.info': 'Thông tin',
   'trading-assistant.logs.level.warning': 'Cảnh báo',
@@ -767,6 +886,18 @@ const vi = {
 
 const th = {
   ...enUSFallback,
+  'strategyCenter.console.strategyTotalPnl': 'P&L รวม',
+  'strategyCenter.editor.strategyEquityRiskTitle': 'ขีดจำกัดกำไรและขาดทุนระดับกลยุทธ์',
+  'strategyCenter.editor.equityStopLoss': 'หยุดเมื่อขาดทุนสะสม',
+  'strategyCenter.editor.equityTakeProfit': 'หยุดเมื่อกำไรสะสม',
+  'strategyCenter.editor.equityRiskAction': 'ปิดสถานะและหยุด',
+  'strategyCenter.editor.strategyEquityRiskHint': 'คำนวณจากเงินทุนเริ่มต้นของการใช้งานครั้งนี้ เมื่อถึงเงื่อนไข ระบบจะยกเลิกคำสั่งที่เปิดอยู่ ส่งคำสั่งปิดสถานะ และหยุดกลยุทธ์',
+  'strategyCenter.editor.equityStopLossHint': 'ปิดใช้งาน การขาดทุนสะสมจะไม่หยุดกลยุทธ์โดยอัตโนมัติ',
+  'strategyCenter.editor.equityTakeProfitHint': 'ปิดใช้งาน กลยุทธ์จะทำงานต่อหลังถึงเป้าหมายกำไร',
+  'strategyCenter.editor.equityTriggerValue': 'ทำงานเมื่อมูลค่าพอร์ตประมาณ {value} {currency}',
+  'trading-assistant.validation.equityStopLossRequired': 'กรอกจุดตัดขาดทุนของกลยุทธ์ระหว่าง 1% ถึง 100%',
+  'trading-assistant.validation.equityTakeProfitRequired': 'กรอกจุดทำกำไรของกลยุทธ์ระหว่าง 1% ถึง 1000%',
+  'strategyV2.invalidEquityRiskLimit': 'ขีดจำกัดกำไรหรือขาดทุนของกลยุทธ์ไม่ถูกต้อง',
   'trading-assistant.logs.level.all': 'ทั้งหมด',
   'trading-assistant.logs.level.info': 'ข้อมูล',
   'trading-assistant.logs.level.warning': 'คำเตือน',
@@ -785,6 +916,18 @@ const th = {
 
 const ar = {
   ...enUSFallback,
+  'strategyCenter.console.strategyTotalPnl': 'إجمالي P&L',
+  'strategyCenter.editor.strategyEquityRiskTitle': 'حدود الربح والخسارة على مستوى الاستراتيجية',
+  'strategyCenter.editor.equityStopLoss': 'الإيقاف عند الخسارة التراكمية',
+  'strategyCenter.editor.equityTakeProfit': 'الإيقاف عند الربح التراكمي',
+  'strategyCenter.editor.equityRiskAction': 'إغلاق وإيقاف',
+  'strategyCenter.editor.strategyEquityRiskHint': 'يُحتسب من رأس المال الأولي لهذا النشر. عند التفعيل تُلغى الأوامر المفتوحة وتُرسل أوامر إغلاق المراكز ثم تتوقف الاستراتيجية.',
+  'strategyCenter.editor.equityStopLossHint': 'معطّل؛ لن توقف الخسارة التراكمية الاستراتيجية تلقائيًا.',
+  'strategyCenter.editor.equityTakeProfitHint': 'معطّل؛ ستستمر الاستراتيجية بعد بلوغ هدف الربح.',
+  'strategyCenter.editor.equityTriggerValue': 'يُفعّل عند قيمة حساب تقارب {value} {currency}',
+  'trading-assistant.validation.equityStopLossRequired': 'أدخل حد إيقاف خسارة للاستراتيجية بين 1% و100%.',
+  'trading-assistant.validation.equityTakeProfitRequired': 'أدخل حد جني ربح للاستراتيجية بين 1% و1000%.',
+  'strategyV2.invalidEquityRiskLimit': 'حد الربح أو الخسارة للاستراتيجية غير صالح.',
   'trading-assistant.logs.level.all': 'الكل',
   'trading-assistant.logs.level.info': 'معلومات',
   'trading-assistant.logs.level.warning': 'تحذير',
@@ -800,6 +943,145 @@ const ar = {
   'strategyCenter.editor.positionSideLong': 'مركز شراء',
   'strategyCenter.editor.positionSideShort': 'مركز بيع'
 }
+
+const deploymentControlLocales = {
+  'ar-SA': ['عرض إخلاء مسؤولية التداول الحقيقي', 'رافعة العقود الدائمة', 'اختر من 1× إلى {max}×. قد تفرض المنصة حدًا أقل حسب الأداة أو حجم المركز أو الحساب.', 'جارٍ التشغيل'],
+  'de-DE': ['Haftungsausschluss für den Live-Handel anzeigen', 'Hebel für unbefristete Kontrakte', 'Wählen Sie zwischen 1× und {max}×. Die Börse kann je nach Instrument, Positionsgröße oder Konto ein niedrigeres Limit anwenden.', 'Wird gestartet'],
+  'fr-FR': ['Voir l’avertissement relatif au trading réel', 'Effet de levier du contrat perpétuel', 'Choisissez entre 1× et {max}×. La plateforme peut imposer une limite inférieure selon l’instrument, la taille de position ou le compte.', 'Démarrage'],
+  'ja-JP': ['ライブ取引の免責事項を表示', '無期限契約のレバレッジ', '1倍から{max}倍の範囲で選択します。銘柄、ポジションサイズ、口座に応じて、取引所がより低い上限を適用する場合があります。', '起動中'],
+  'ko-KR': ['실거래 면책 조항 보기', '무기한 계약 레버리지', '1배에서 {max}배 사이에서 선택하세요. 거래소는 종목, 포지션 규모 또는 계정에 따라 더 낮은 한도를 적용할 수 있습니다.', '시작 중'],
+  'ru-RU': ['Открыть отказ от ответственности для реальной торговли', 'Плечо бессрочного контракта', 'Выберите от 1× до {max}×. Биржа может установить меньший предел в зависимости от инструмента, размера позиции или счёта.', 'Запускается'],
+  'th-TH': ['ดูข้อจำกัดความรับผิดชอบสำหรับการซื้อขายจริง', 'เลเวอเรจสัญญาไม่มีกำหนด', 'เลือกได้ตั้งแต่ 1× ถึง {max}× โดยตลาดอาจกำหนดเพดานต่ำกว่านี้ตามสินทรัพย์ ขนาดสถานะ หรือบัญชี', 'กำลังเริ่มต้น'],
+  'vi-VN': ['Xem tuyên bố miễn trừ trách nhiệm giao dịch thật', 'Đòn bẩy hợp đồng vĩnh viễn', 'Chọn từ 1× đến {max}×. Sàn có thể áp dụng giới hạn thấp hơn tùy theo mã giao dịch, quy mô vị thế hoặc tài khoản.', 'Đang khởi động']
+}
+
+const deploymentControlTargets = { 'ar-SA': ar, 'de-DE': de, 'fr-FR': fr, 'ja-JP': ja, 'ko-KR': ko, 'ru-RU': ru, 'th-TH': th, 'vi-VN': vi }
+const healthReasonKeys = ['recentOrderFailure', 'positionDrift', 'runtimeStale', 'runtimeOffline', 'runtimeUnknown', 'priceUnavailable', 'generic']
+const healthReasonLocales = {
+  'en-US': ['A recent order failed', 'Account position ownership needs review', 'Runtime heartbeat is delayed', 'Runtime heartbeat is offline', 'Waiting for the first runtime heartbeat', 'Market price is temporarily unavailable', 'Runtime health needs attention'],
+  'zh-CN': ['近期订单执行失败', '账户持仓归属需要处理', '运行心跳延迟', '运行心跳已离线', '正在等待首次运行心跳', '行情价格暂时不可用', '运行状态需要处理'],
+  'zh-TW': ['近期訂單執行失敗', '帳戶持倉歸屬需要處理', '執行心跳延遲', '執行心跳已離線', '正在等待首次執行心跳', '行情價格暫時不可用', '執行狀態需要處理'],
+  'ja-JP': ['最近の注文が失敗しました', '口座ポジションの帰属を確認してください', '実行ハートビートが遅延しています', '実行ハートビートがオフラインです', '最初の実行ハートビートを待っています', '市場価格を一時的に取得できません', '実行状態の確認が必要です'],
+  'ko-KR': ['최근 주문 실행에 실패했습니다', '계정 포지션 소유권을 확인해야 합니다', '런타임 하트비트가 지연되고 있습니다', '런타임 하트비트가 오프라인입니다', '첫 런타임 하트비트를 기다리는 중입니다', '시장 가격을 일시적으로 사용할 수 없습니다', '런타임 상태를 확인해야 합니다'],
+  'de-DE': ['Ein kürzlich erteilter Auftrag ist fehlgeschlagen', 'Die Zuordnung der Kontoposition muss geprüft werden', 'Der Laufzeit-Heartbeat ist verzögert', 'Der Laufzeit-Heartbeat ist offline', 'Der erste Laufzeit-Heartbeat wird erwartet', 'Der Marktpreis ist vorübergehend nicht verfügbar', 'Der Laufzeitstatus muss geprüft werden'],
+  'fr-FR': ['Un ordre récent a échoué', 'L’attribution de la position du compte doit être vérifiée', 'Le signal d’activité est retardé', 'Le signal d’activité est hors ligne', 'En attente du premier signal d’activité', 'Le prix du marché est temporairement indisponible', 'L’état d’exécution doit être vérifié'],
+  'ru-RU': ['Недавний ордер завершился ошибкой', 'Требуется проверить принадлежность позиции счёта', 'Сигнал активности среды задерживается', 'Сигнал активности среды отсутствует', 'Ожидание первого сигнала активности среды', 'Рыночная цена временно недоступна', 'Состояние среды требует внимания'],
+  'vi-VN': ['Một lệnh gần đây đã thất bại', 'Cần kiểm tra quyền sở hữu vị thế tài khoản', 'Nhịp tim tiến trình đang bị trễ', 'Nhịp tim tiến trình đang ngoại tuyến', 'Đang chờ nhịp tim tiến trình đầu tiên', 'Giá thị trường tạm thời không khả dụng', 'Trạng thái tiến trình cần được xử lý'],
+  'th-TH': ['คำสั่งล่าสุดล้มเหลว', 'ต้องตรวจสอบการเป็นเจ้าของสถานะในบัญชี', 'ฮาร์ตบีตของระบบทำงานล่าช้า', 'ฮาร์ตบีตของระบบออฟไลน์', 'กำลังรอฮาร์ตบีตแรกของระบบ', 'ราคาตลาดไม่พร้อมใช้งานชั่วคราว', 'สถานะการทำงานต้องได้รับการตรวจสอบ'],
+  'ar-SA': ['فشل أمر حديث', 'يجب مراجعة ملكية مركز الحساب', 'نبض بيئة التشغيل متأخر', 'نبض بيئة التشغيل غير متصل', 'في انتظار أول نبض لبيئة التشغيل', 'سعر السوق غير متاح مؤقتًا', 'حالة التشغيل تحتاج إلى مراجعة']
+}
+const healthReasonTargets = { 'en-US': locale, 'zh-CN': zhCN, 'zh-TW': zhTW, ...deploymentControlTargets }
+const riskStopKeys = ['liquidation', 'adl', 'equityStopLoss', 'equityTakeProfit', 'riskProtection']
+const riskStopLocales = {
+  'en-US': ['Stopped after exchange liquidation', 'Stopped after exchange auto-deleveraging', 'Stopped after the strategy loss limit triggered', 'Stopped after the strategy profit target triggered', 'Stopped by runtime risk protection'],
+  'zh-CN': ['检测到交易所强平，策略已停止', '检测到交易所自动减仓（ADL），策略已停止', '策略累计止损已触发并停止', '策略累计止盈已触发并停止', '运行风控已停止策略'],
+  'zh-TW': ['偵測到交易所強平，策略已停止', '偵測到交易所自動減倉（ADL），策略已停止', '策略累計止損已觸發並停止', '策略累計止盈已觸發並停止', '執行風控已停止策略'],
+  'ja-JP': ['取引所の強制決済を検出し、戦略を停止しました', '取引所の自動デレバレッジを検出し、戦略を停止しました', '戦略の累積損失上限に達して停止しました', '戦略の累積利益目標に達して停止しました', '実行時リスク保護により戦略を停止しました'],
+  'ko-KR': ['거래소 강제 청산이 감지되어 전략을 중지했습니다', '거래소 자동 디레버리징이 감지되어 전략을 중지했습니다', '전략 누적 손실 한도에 도달하여 중지했습니다', '전략 누적 이익 목표에 도달하여 중지했습니다', '런타임 위험 보호가 전략을 중지했습니다'],
+  'de-DE': ['Nach einer Liquidation durch die Börse gestoppt', 'Nach automatischem Deleveraging durch die Börse gestoppt', 'Nach Auslösen des Verlustlimits gestoppt', 'Nach Erreichen des Gewinnziels gestoppt', 'Durch den Laufzeit-Risikoschutz gestoppt'],
+  'fr-FR': ['Arrêt après liquidation par la plateforme', 'Arrêt après désendettement automatique par la plateforme', 'Arrêt après déclenchement de la limite de perte', 'Arrêt après atteinte de l’objectif de gain', 'Arrêt par la protection des risques d’exécution'],
+  'ru-RU': ['Остановлено после ликвидации на бирже', 'Остановлено после автоматического сокращения позиции на бирже', 'Остановлено после срабатывания лимита убытка', 'Остановлено после достижения цели прибыли', 'Остановлено защитой рисков среды исполнения'],
+  'vi-VN': ['Đã dừng sau khi sàn thanh lý vị thế', 'Đã dừng sau khi sàn tự động giảm đòn bẩy', 'Đã dừng khi chạm giới hạn lỗ của chiến lược', 'Đã dừng khi chạm mục tiêu lợi nhuận của chiến lược', 'Đã dừng bởi cơ chế bảo vệ rủi ro khi chạy'],
+  'th-TH': ['หยุดแล้วหลังตลาดบังคับชำระสถานะ', 'หยุดแล้วหลังตลาดลดเลเวอเรจอัตโนมัติ', 'หยุดแล้วเมื่อถึงขีดจำกัดขาดทุนของกลยุทธ์', 'หยุดแล้วเมื่อถึงเป้าหมายกำไรของกลยุทธ์', 'หยุดโดยระบบป้องกันความเสี่ยงขณะทำงาน'],
+  'ar-SA': ['توقفت بعد تصفية المنصة للمركز', 'توقفت بعد خفض الرافعة تلقائيًا من المنصة', 'توقفت بعد تفعيل حد خسارة الاستراتيجية', 'توقفت بعد بلوغ هدف ربح الاستراتيجية', 'توقفت بواسطة حماية مخاطر التشغيل']
+}
+const liquidationWarningLocales = {
+  'en-US': ['Liquidation can happen before the strategy stop', 'The limit uses this deployment’s capital, not the entire exchange wallet. With leverage, fast moves, fees, funding, or maintenance-margin changes can liquidate a position before a close order fills. A confirmed liquidation or ADL stops the strategy, but cannot restore lost margin.'],
+  'zh-CN': ['强平可能早于策略止损发生', '止损比例按本次部署投入资金计算，不是按整个交易所钱包计算。使用杠杆时，快速行情、手续费、资金费或维持保证金变化，都可能让仓位在平仓单成交前被强平。系统确认强平或 ADL 后会停止策略，但无法追回已损失的保证金。'],
+  'zh-TW': ['強平可能早於策略止損發生', '止損比例按本次部署投入資金計算，不是按整個交易所錢包計算。使用槓桿時，快速行情、手續費、資金費或維持保證金變化，都可能讓倉位在平倉單成交前被強平。系統確認強平或 ADL 後會停止策略，但無法追回已損失的保證金。'],
+  'ja-JP': ['戦略の損切りより先に強制決済される場合があります', '損失上限は取引所ウォレット全体ではなく、このデプロイに割り当てた資金を基準にします。レバレッジ取引では、急変動、手数料、資金調達料、維持証拠金の変化により、決済注文が約定する前に強制決済されることがあります。強制決済または ADL が確認されると戦略は停止しますが、失われた証拠金は回復できません。'],
+  'ko-KR': ['전략 손절보다 강제 청산이 먼저 발생할 수 있습니다', '손실 한도는 거래소 지갑 전체가 아니라 이번 배포에 할당된 자금을 기준으로 계산합니다. 레버리지 거래에서는 급격한 가격 변동, 수수료, 펀딩비 또는 유지 증거금 변화로 인해 청산 주문이 체결되기 전에 포지션이 강제 청산될 수 있습니다. 강제 청산 또는 ADL이 확인되면 전략은 중지되지만 손실된 증거금은 복구할 수 없습니다.'],
+  'de-DE': ['Eine Liquidation kann vor dem Strategie-Stop eintreten', 'Das Limit bezieht sich auf das Kapital dieser Bereitstellung, nicht auf das gesamte Börsen-Wallet. Bei Hebelwirkung können schnelle Kursbewegungen, Gebühren, Finanzierungskosten oder Änderungen der Erhaltungsmarge eine Position liquidieren, bevor ein Schließungsauftrag ausgeführt wird. Eine bestätigte Liquidation oder ein ADL stoppt die Strategie, kann verlorene Margin jedoch nicht wiederherstellen.'],
+  'fr-FR': ['Une liquidation peut survenir avant le stop de la stratégie', 'La limite est calculée sur le capital de ce déploiement, et non sur l’ensemble du portefeuille de la plateforme. Avec un effet de levier, une variation rapide, les frais, le financement ou une modification de la marge de maintenance peuvent liquider une position avant l’exécution de l’ordre de clôture. Une liquidation ou un ADL confirmé arrête la stratégie, sans pouvoir restaurer la marge perdue.'],
+  'ru-RU': ['Ликвидация может произойти раньше остановки стратегии', 'Лимит рассчитывается от капитала этого запуска, а не от всего баланса биржевого кошелька. При использовании плеча резкое движение цены, комиссии, финансирование или изменение поддерживающей маржи могут привести к ликвидации до исполнения заявки на закрытие. После подтверждения ликвидации или ADL стратегия останавливается, но потерянная маржа не восстанавливается.'],
+  'vi-VN': ['Thanh lý có thể xảy ra trước khi chiến lược dừng lỗ', 'Giới hạn được tính theo vốn của lần triển khai này, không phải toàn bộ ví trên sàn. Khi dùng đòn bẩy, biến động nhanh, phí, phí tài trợ hoặc thay đổi ký quỹ duy trì có thể khiến vị thế bị thanh lý trước khi lệnh đóng được khớp. Khi xác nhận thanh lý hoặc ADL, chiến lược sẽ dừng nhưng không thể khôi phục phần ký quỹ đã mất.'],
+  'th-TH': ['การบังคับชำระสถานะอาจเกิดก่อนจุดหยุดขาดทุนของกลยุทธ์', 'ขีดจำกัดคำนวณจากเงินทุนของการใช้งานครั้งนี้ ไม่ใช่ยอดทั้งกระเป๋าในตลาด เมื่อใช้เลเวอเรจ การเคลื่อนไหวของราคาอย่างรวดเร็ว ค่าธรรมเนียม ค่าฟันดิง หรือการเปลี่ยนแปลงมาร์จินรักษาสถานะ อาจทำให้สถานะถูกบังคับชำระก่อนคำสั่งปิดจะจับคู่ เมื่อยืนยันการบังคับชำระหรือ ADL ระบบจะหยุดกลยุทธ์ แต่ไม่สามารถคืนมาร์จินที่สูญเสียไปได้'],
+  'ar-SA': ['قد تحدث التصفية قبل إيقاف خسارة الاستراتيجية', 'يُحتسب الحد من رأس مال هذا التشغيل، وليس من كامل محفظة المنصة. عند استخدام الرافعة قد تؤدي الحركة السريعة أو الرسوم أو التمويل أو تغيّر هامش الصيانة إلى تصفية المركز قبل تنفيذ أمر الإغلاق. عند تأكيد التصفية أو خفض الرافعة التلقائي ADL تتوقف الاستراتيجية، لكن لا يمكن استعادة الهامش المفقود.']
+}
+locale['liveMonitor.starting'] = 'Starting'
+zhCN['liveMonitor.starting'] = '启动中'
+zhTW['liveMonitor.starting'] = '啟動中'
+Object.entries(healthReasonLocales).forEach(([localeKey, values]) => {
+  const messages = healthReasonTargets[localeKey]
+  healthReasonKeys.forEach((key, index) => {
+    messages[`strategyCenter.console.healthReason.${key}`] = values[index]
+  })
+})
+Object.entries(riskStopLocales).forEach(([localeKey, values]) => {
+  const messages = healthReasonTargets[localeKey]
+  riskStopKeys.forEach((key, index) => {
+    messages[`strategyCenter.console.stopReason.${key}`] = values[index]
+  })
+})
+Object.entries(healthReasonTargets).forEach(([localeKey, messages]) => {
+  const warning = liquidationWarningLocales[localeKey] || liquidationWarningLocales['en-US']
+  messages['strategyCenter.editor.liquidationRiskTitle'] = warning[0]
+  messages['strategyCenter.editor.liquidationRiskHint'] = warning[1]
+})
+Object.entries(deploymentControlLocales).forEach(([localeKey, values]) => {
+  const messages = deploymentControlTargets[localeKey]
+  messages['trading-assistant.liveDisclaimer.view'] = values[0]
+  messages['strategyCenter.editor.leverageAutoTitle'] = values[1]
+  messages['strategyCenter.editor.leverageAutoHint'] = values[2]
+  messages['liveMonitor.starting'] = values[3]
+})
+
+const gridAuditKeys = ['syncPending', 'reconciliationPending', 'exchangeStatus.filled', 'exchangeStatus.cancelled', 'errors.grid_exchange_reconciliation_pending', 'unverified']
+const gridAuditLocales = {
+  'en-US': ['Verification queued; results update in bounded batches.', 'Ledger reconciliation pending', 'Confirmed filled', 'Confirmed cancelled', 'Exchange status is confirmed, but local fill accounting is not complete. Check the order and strategy ledger.', 'Unverified orders'],
+  'zh-CN': ['核验已排队，结果将分批更新。', '账本待对账', '已确认成交', '已确认撤销', '已确认交易所状态，但本地成交尚未完成入账。请检查订单及策略账本。', '未核实订单'],
+  'zh-TW': ['核驗已排隊，結果將分批更新。', '帳本待對帳', '已確認成交', '已確認撤銷', '已確認交易所狀態，但本地成交尚未完成入帳。請檢查訂單及策略帳本。', '未核實訂單'],
+  'ja-JP': ['検証を予約しました。結果は分割して更新されます。', '台帳照合待ち', '約定確認済み', '取消確認済み', '取引所の状態は確認済みですが、ローカル台帳への約定記録は未完了です。注文と戦略台帳を確認してください。', '未検証の注文'],
+  'ko-KR': ['검증이 대기열에 추가되었습니다. 결과는 나누어 갱신됩니다.', '원장 대조 대기', '체결 확인됨', '취소 확인됨', '거래소 상태는 확인됐지만 로컬 체결 기록은 완료되지 않았습니다. 주문과 전략 원장을 확인하세요.', '미확인 주문'],
+  'de-DE': ['Prüfung eingereiht; Ergebnisse werden in begrenzten Gruppen aktualisiert.', 'Buchabgleich ausstehend', 'Ausführung bestätigt', 'Stornierung bestätigt', 'Der Börsenstatus ist bestätigt, die lokale Verbuchung aber noch nicht abgeschlossen. Prüfen Sie Auftrag und Strategiebuch.', 'Ungeprüfte Aufträge'],
+  'fr-FR': ['Vérification en attente ; les résultats sont actualisés par lots limités.', 'Rapprochement en attente', 'Exécution confirmée', 'Annulation confirmée', 'Le statut de la plateforme est confirmé, mais la comptabilisation locale reste incomplète. Vérifiez l’ordre et le registre de la stratégie.', 'Ordres non vérifiés'],
+  'ru-RU': ['Проверка поставлена в очередь; результаты обновляются ограниченными пакетами.', 'Ожидает сверки учёта', 'Исполнение подтверждено', 'Отмена подтверждена', 'Статус биржи подтверждён, но локальный учёт исполнения ещё не завершён. Проверьте ордер и журнал стратегии.', 'Непроверенные ордера'],
+  'vi-VN': ['Đã xếp hàng xác minh; kết quả sẽ cập nhật theo từng nhóm giới hạn.', 'Chờ đối soát sổ', 'Đã xác nhận khớp', 'Đã xác nhận hủy', 'Đã xác nhận trạng thái trên sàn nhưng chưa ghi nhận xong khớp lệnh cục bộ. Hãy kiểm tra lệnh và sổ chiến lược.', 'Lệnh chưa xác minh'],
+  'th-TH': ['เข้าคิวตรวจสอบแล้ว ผลลัพธ์จะอัปเดตเป็นชุดที่จำกัด', 'รอกระทบยอดบัญชี', 'ยืนยันการจับคู่แล้ว', 'ยืนยันการยกเลิกแล้ว', 'ยืนยันสถานะจากตลาดแล้ว แต่ยังบันทึกการจับคู่ในบัญชีภายในไม่เสร็จ โปรดตรวจสอบคำสั่งและบัญชีกลยุทธ์', 'คำสั่งที่ยังไม่ยืนยัน'],
+  'ar-SA': ['أُدرج التحقق في قائمة الانتظار؛ تُحدّث النتائج على دفعات محدودة.', 'مطابقة السجل معلّقة', 'تم تأكيد التنفيذ', 'تم تأكيد الإلغاء', 'تم تأكيد حالة المنصة، لكن تسجيل التنفيذ محليًا لم يكتمل. راجع الأمر وسجل الاستراتيجية.', 'أوامر غير متحقق منها']
+}
+export const gridOrderAuditMessages = {}
+Object.entries(gridAuditLocales).forEach(([localeKey, values]) => {
+  gridOrderAuditMessages[localeKey] = {}
+  gridAuditKeys.forEach((key, index) => {
+    healthReasonTargets[localeKey][`strategyCenter.gridOrders.${key}`] = values[index]
+    gridOrderAuditMessages[localeKey][`strategyCenter.gridOrders.${key}`] = values[index]
+  })
+})
+
+const rebalanceReplayLocales = {
+  'en-US': "This rebalance is already recorded; duplicate submission was skipped. Existing orders will continue reconciliation. If the previous attempt was interrupted, review any unqueued legs.",
+  'zh-CN': "本次调仓已有记录，已跳过重复提交；已有订单继续对账。如上次执行中断，请核查尚未入队的部分。",
+  'zh-TW': "本次調倉已有記錄，已跳過重複提交；已有訂單繼續對帳。如上次執行中斷，請核查尚未入隊的部分。",
+  'ja-JP': "このリバランスは記録済みのため、重複送信をスキップしました。既存注文の照合は継続します。前回の処理が中断された場合は、未登録の注文を確認してください。",
+  'ko-KR': "이미 기록된 리밸런싱이므로 중복 제출을 건너뛰었습니다. 기존 주문 대조는 계속됩니다. 이전 실행이 중단됐다면 대기열에 등록되지 않은 주문을 확인하세요.",
+  'de-DE': "Diese Umschichtung ist bereits erfasst; die erneute Übermittlung wurde übersprungen. Bestehende Aufträge werden weiter abgeglichen. Prüfen Sie bei einem früheren Abbruch die noch nicht eingereihten Aufträge.",
+  'fr-FR': "Ce rééquilibrage est déjà enregistré ; le nouvel envoi a été ignoré. Le rapprochement des ordres existants continue. Si la tentative précédente a été interrompue, vérifiez les ordres non mis en file.",
+  'ru-RU': "Эта ребалансировка уже записана; повторная отправка пропущена. Сверка существующих ордеров продолжается. Если предыдущая попытка прервалась, проверьте ордера, не попавшие в очередь.",
+  'vi-VN': "Lần tái cân bằng này đã được ghi nhận; đã bỏ qua gửi trùng. Các lệnh hiện có tiếp tục được đối soát. Nếu lần trước bị gián đoạn, hãy kiểm tra các lệnh chưa vào hàng đợi.",
+  'th-TH': "บันทึกการปรับพอร์ตครั้งนี้แล้ว จึงข้ามการส่งซ้ำ คำสั่งเดิมจะยังได้รับการกระทบยอด หากครั้งก่อนถูกขัดจังหวะ โปรดตรวจสอบคำสั่งที่ยังไม่ได้เข้าคิว",
+  'ar-SA': "سُجلت إعادة الموازنة هذه بالفعل، لذا تم تخطي الإرسال المكرر. تستمر مطابقة الأوامر الحالية. إذا توقفت المحاولة السابقة، فراجع الأوامر التي لم تدخل قائمة الانتظار."
+}
+Object.entries(rebalanceReplayLocales).forEach(([localeKey, message]) => {
+  healthReasonTargets[localeKey]['strategyV2.rebalanceReplaySkipped'] = message
+})
+
+const brokerSubmittedLocales = {
+  "en-US": "Order submitted for {symbol}; awaiting execution confirmation. Status: {status}.",
+  "zh-CN": "{symbol} 订单已提交，等待成交确认。状态：{status}。",
+  "zh-TW": "{symbol} 訂單已提交，等待成交確認。狀態：{status}。",
+  "ja-JP": "{symbol} の注文を送信しました。約定確認を待っています。状態: {status}。",
+  "ko-KR": "{symbol} 주문을 제출했으며 체결 확인을 기다리고 있습니다. 상태: {status}.",
+  "de-DE": "Auftrag für {symbol} übermittelt; Ausführungsbestätigung ausstehend. Status: {status}.",
+  "fr-FR": "Ordre transmis pour {symbol} ; en attente de confirmation d’exécution. Statut : {status}.",
+  "ru-RU": "Ордер для {symbol} отправлен; ожидается подтверждение исполнения. Статус: {status}.",
+  "vi-VN": "Đã gửi lệnh cho {symbol}; đang chờ xác nhận khớp lệnh. Trạng thái: {status}.",
+  "th-TH": "ส่งคำสั่งสำหรับ {symbol} แล้ว กำลังรอการยืนยันการจับคู่ สถานะ: {status}",
+  "ar-SA": "تم إرسال أمر {symbol}؛ بانتظار تأكيد التنفيذ. الحالة: {status}."
+}
+Object.entries(brokerSubmittedLocales).forEach(([localeKey, message]) => {
+  healthReasonTargets[localeKey]['trading-assistant.logs.message.brokerOrderSubmitted'] = message
+})
 
 export default {
   'en-US': locale,

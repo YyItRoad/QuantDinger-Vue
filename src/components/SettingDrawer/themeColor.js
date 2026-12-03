@@ -157,11 +157,7 @@ body.realdark .ant-layout-header .ant-menu-horizontal > .ant-menu-submenu-select
 .ant-menu-submenu-popup .ant-menu-item-selected .ant-menu-title-content,
 .ant-select-dropdown-menu-item-active:not(.ant-select-dropdown-menu-item-disabled),
 .ant-select-dropdown-menu-item-selected,
-.ant-radio-button-wrapper:hover,
-.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled),
-.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled):hover,
-.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled):first-child,
-.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled):focus-within,
+.ant-radio-button-wrapper:not(.ant-radio-button-wrapper-checked):not(.ant-radio-button-wrapper-disabled):hover,
 .ant-pagination-item:hover a,
 .ant-pagination-item-active a,
 .ant-pagination-prev:hover .ant-pagination-item-link,
@@ -171,7 +167,6 @@ body.realdark .ant-layout-header .ant-menu-horizontal > .ant-menu-submenu-select
 }
 
 .ant-btn-primary,
-.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled),
 .ant-switch-checked,
 .ant-checkbox-checked .ant-checkbox-inner,
 .ant-radio-checked .ant-radio-inner::after,
@@ -251,13 +246,14 @@ body.realdark .ant-layout-header .ant-menu-horizontal > .ant-menu-submenu-select
 
 .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) {
   box-shadow: -1px 0 0 0 ${color} !important;
+  background-color: ${color} !important;
   color: #fff !important;
 }
 
 .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) > span,
 .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled):hover > span,
 .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled):focus-within > span {
-  color: #fff !important;
+  color: inherit !important;
 }
 
 .ant-input:focus,
@@ -312,8 +308,8 @@ body.realdark .ant-layout-header .ant-menu-horizontal > .ant-menu-submenu-select
 .basic-layout-wrapper .ant-layout-header .ant-menu-horizontal > .ant-menu-submenu-selected,
 .basic-layout-wrapper .ant-pro-top-nav-header .ant-menu-horizontal > .ant-menu-item-selected,
 .basic-layout-wrapper .ant-pro-top-nav-header .ant-menu-horizontal > .ant-menu-submenu-selected {
-  background: ${soft} !important;
-  background-color: ${soft} !important;
+  background: transparent !important;
+  background-color: transparent !important;
 }
 
 .basic-layout-wrapper .ant-layout-header .ant-menu-horizontal > .ant-menu-item:hover,
@@ -324,8 +320,8 @@ body.realdark .ant-layout-header .ant-menu-horizontal > .ant-menu-submenu-select
 .basic-layout-wrapper .ant-pro-top-nav-header .ant-menu-horizontal > .ant-menu-item-active,
 .basic-layout-wrapper .ant-pro-top-nav-header .ant-menu-horizontal > .ant-menu-submenu:hover,
 .basic-layout-wrapper .ant-pro-top-nav-header .ant-menu-horizontal > .ant-menu-submenu-active {
-  background: ${softStrong} !important;
-  background-color: ${softStrong} !important;
+  background: transparent !important;
+  background-color: transparent !important;
 }
 
 .ant-menu-light .ant-menu-item-selected,

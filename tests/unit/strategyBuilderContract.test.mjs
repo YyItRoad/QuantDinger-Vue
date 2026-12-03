@@ -26,7 +26,14 @@ const liveEditorSource = readFileSync(new URL('../../src/views/strategy-center/c
 
 test('strategy builder formats crypto and non-crypto instruments', () => {
   assert.equal(formatStrategyInstrument({ market_category: 'Crypto', symbol: 'btc/usdt', market_type: 'swap' }), 'Crypto:BTC/USDT@swap')
+  assert.equal(formatStrategyInstrument({ market_category: 'Crypto', symbol: 'Crypto:btc/usdt@binance:spot', market_type: 'spot' }), 'Crypto:BTC/USDT@spot')
+  assert.equal(formatStrategyInstrument({ market_category: 'Crypto', symbol: 'btc/usdt', market_type: 'spot', exchange_id: 'binance' }, { includeExchange: true }), 'Crypto:BTC/USDT@binance:spot')
   assert.equal(formatStrategyInstrument({ market_category: 'USStock', symbol: 'msft', market_type: 'spot' }), 'USStock:MSFT')
+  assert.equal(formatStrategyInstrument({ market_category: 'USStock', symbol: 'USStock:msft@nasdaq', market_type: 'spot' }), 'USStock:MSFT')
+  assert.equal(formatStrategyInstrument({ market_category: 'HKStock', symbol: 'HKStock:00700.HK@hkex' }), 'HKStock:00700.HK')
+  assert.equal(formatStrategyInstrument({ market_category: 'CNStock', symbol: '600519.SH' }), 'CNStock:600519.SH')
+  assert.equal(formatStrategyInstrument({ market_category: 'Forex', symbol: 'eur/usd@broker' }), 'Forex:EUR/USD')
+  assert.equal(formatStrategyInstrument({ market_category: 'Futures', symbol: 'es.cme@broker' }), 'Futures:ES.CME')
 })
 
 test('strategy builder updates the single-instrument source contract', () => {
@@ -90,6 +97,53 @@ test('strategy builder restores runtime controls from legacy source code', () =>
     market_type: 'swap',
     timeframe: '15m'
   })
+})
+
+test('strategy builder canonicalizes venue-qualified crypto identities unless exchange control is explicit', () => {
+  const source = `def initialize(context):
+    g.symbol = 'Crypto:BTC/USDT@binance:spot'
+    context.set_universe([g.symbol])
+    context.subscribe(frequency='15m', fields=['close'])
+`
+  const config = extractStrategyRuntimeConfigFromCode(source)
+  assert.deepEqual(config, {
+    market_category: 'Crypto',
+    symbol: 'BTC/USDT',
+    market_type: 'spot',
+    timeframe: '15m',
+    exchange_id: 'binance'
+  })
+
+  const updated = applyStrategyRuntimeConfigToCode(source, config)
+  assert.match(updated, /Crypto:BTC\/USDT@spot/)
+  assert.doesNotMatch(updated, /@binance:/)
+  assert.doesNotMatch(updated, /@binance:spot@spot/)
+})
+
+test('strategy builder keeps venue binding only for a source-owned exchange control', () => {
+  const source = `def initialize(context):
+    g.symbol = 'Crypto:BTC/USDT@spot'
+    g.exchange_id = 'okx'
+`
+  const updated = applyStrategyRuntimeConfigToCode(source, {
+    market_category: 'Crypto',
+    symbol: 'SOL/USDT',
+    market_type: 'swap',
+    exchange_id: 'binance'
+  })
+
+  assert.match(updated, /g\.symbol = "Crypto:SOL\/USDT@binance:swap"/)
+  assert.match(updated, /g\.exchange_id = "binance"/)
+})
+
+test('strategy builder reads generated robot equity defaults for deployment', () => {
+  const config = extractStrategyRuntimeConfigFromCode(`
+EQUITY_TAKE_PROFIT = 0.1
+EQUITY_STOP_LOSS = 0.06
+`)
+
+  assert.equal(config.equity_take_profit_pct, 0.1)
+  assert.equal(config.equity_stop_loss_pct, 0.06)
 })
 
 test('exchange control is shown only when the strategy explicitly owns exchange selection', () => {
@@ -179,6 +233,31 @@ def initialize(context):
   assert.match(updated, /subscribe\(frequency=TIMEFRAME\)/)
 })
 
+test('strategy product switching preserves derivative leverage permission safely', () => {
+  const swapSource = `def initialize(context):
+    context.set_universe(["Crypto:BTC/USDT@swap"])
+    context.allow_leverage(max_leverage=20)
+`
+  const spotSource = applyStrategyRuntimeConfigToCode(swapSource, {
+    market_category: 'Crypto',
+    symbol: 'BTC/USDT',
+    market_type: 'spot'
+  })
+
+  assert.match(spotSource, /Crypto:BTC\/USDT@spot/)
+  assert.doesNotMatch(spotSource, /^\s*context\.allow_leverage/m)
+  assert.match(spotSource, /runtime_product_leverage: context\.allow_leverage\(max_leverage=20\)/)
+
+  const restoredSwapSource = applyStrategyRuntimeConfigToCode(spotSource, {
+    market_category: 'Crypto',
+    symbol: 'BTC/USDT',
+    market_type: 'swap'
+  })
+  assert.match(restoredSwapSource, /Crypto:BTC\/USDT@swap/)
+  assert.match(restoredSwapSource, /^\s*context\.allow_leverage\(max_leverage=20\)/m)
+  assert.doesNotMatch(restoredSwapSource, /runtime_product_leverage/)
+})
+
 test('v7 grid source removes stale executor metadata while preserving deployment defaults', () => {
   const code = `INSTRUMENT = 'Crypto:ETH/USDT@spot'
 GRID_TEMPLATE_VERSION = 7
@@ -234,6 +313,31 @@ test('strategy setup spans primary controls and refreshes the watchlist when ope
   assert.match(strategyEditorSource, /@dropdownVisibleChange="handleRuntimeSymbolDropdown"/)
   assert.match(strategyIdeSource, /@runtime-symbol-open="loadStrategyWatchlistOptions"/)
   assert.match(strategyIdeSource, /const res = await getWatchlist\(\)/)
+  assert.match(strategyEditorSource, /value="__add__"/)
+  assert.match(strategyEditorSource, /\$emit\('runtime-symbol-add'\)/)
+  assert.match(strategyIdeSource, /<add-watchlist-modal/)
+  assert.match(strategyIdeSource, /@runtime-symbol-add="openStrategyWatchlistModal"/)
+  assert.doesNotMatch(strategyIdeSource, /@runtime-symbol-search=/)
+  assert.doesNotMatch(strategyIdeSource, /searchStrategySymbols/)
+  assert.match(strategyEditorSource, /option-label-prop="label"/)
+  assert.match(strategyEditorSource, /:filter-option="filterRuntimeSymbolOption"/)
+  assert.doesNotMatch(strategyEditorSource, /strategyBuilder\.setupDescription/)
+})
+
+test('strategy product switching keeps the logical watchlist selection stable', () => {
+  const runtimeValue = strategyEditorSource.slice(
+    strategyEditorSource.indexOf('runtimeSymbolValue ()'),
+    strategyEditorSource.indexOf('runtimeMarketLabel ()')
+  )
+  assert.match(runtimeValue, /const assetId = Number\(this\.runtimeConfig\.asset_id \|\| 0\)/)
+  assert.doesNotMatch(runtimeValue, /market_type|exchange_id/)
+  assert.match(strategyEditorSource, /:label="option\.symbol"/)
+})
+
+test('logical asset selection does not scope product capabilities to the default venue', () => {
+  assert.match(strategyIdeSource, /const sourceOwnsExchange = Boolean\(this\.strategyRuntimeContract\.hasExchange\)/)
+  assert.match(strategyIdeSource, /const exchangeId = sourceOwnsExchange \? String\(this\.runConfig\.exchange_id \|\| ''\) : ''/)
+  assert.match(strategyIdeSource, /groupWatchlistAssets/)
 })
 
 test('parameter presentation accepts schema options and localized fallback copy', () => {
@@ -274,9 +378,18 @@ test('all supported locales include the strategy builder contract', () => {
     assert.ok(messages.params.allow_short.description)
     for (const name of [
       'stop_loss_pct',
+      'stop_loss_price',
       'take_profit_pct',
+      'take_profit_price',
       'trailing_stop_pct',
+      'trailing_stop_points',
       'trailing_activation_pct',
+      'trailing_activation_points',
+      'exit_fraction',
+      'stop_loss_exit_fraction',
+      'take_profit_exit_fraction',
+      'trailing_exit_fraction',
+      'time_limit_exit_fraction',
       'trailing_enabled',
       'max_holding_bars',
       'time_limit_seconds'
@@ -285,8 +398,12 @@ test('all supported locales include the strategy builder contract', () => {
       assert.ok(messages.params[name].description, `${locale} ${name} description`)
     }
     assert.equal(messages.params.stopLossPct, messages.params.stop_loss_pct)
+    assert.equal(messages.params.stopLossPrice, messages.params.stop_loss_price)
     assert.equal(messages.params.takeProfitPct, messages.params.take_profit_pct)
+    assert.equal(messages.params.takeProfitPrice, messages.params.take_profit_price)
     assert.equal(messages.params.trailingStopPct, messages.params.trailing_stop_pct)
+    assert.equal(messages.params.trailingStopPoints, messages.params.trailing_stop_points)
+    assert.equal(messages.params.exitFraction, messages.params.exit_fraction)
   })
 })
 
@@ -298,6 +415,8 @@ test('common protection parameter names resolve through the shared presentation 
   }
 
   assert.equal(strategyParameterLabel({ name: 'take_profit_pct' }, translate), '止盈比例')
+  assert.equal(strategyParameterLabel({ name: 'take_profit_price' }, translate), '止盈价格')
   assert.equal(strategyParameterDescription({ name: 'trailing_stop_pct' }, translate, 'zh-CN'), '移动止损价格与持仓期间最优价格之间的回撤比例。')
+  assert.equal(strategyParameterDescription({ name: 'exit_fraction' }, translate, 'zh-CN'), '保护条件触发时默认退出的仓位比例，例如 0.4 表示退出 40%。')
   assert.equal(strategyParameterLabel({ name: 'trailingActivationPct', label: 'Trailing activation' }, translate), '移动止损启动比例')
 })

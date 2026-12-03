@@ -18,6 +18,17 @@ export function getQuickTradeBalance (params) {
   })
 }
 
+/** Get a normalized public crypto order-book snapshot. */
+export function getQuickTradeOrderBook (params, options = {}) {
+  return request({
+    url: '/api/quick-trade/order-book',
+    method: 'get',
+    params,
+    signal: options.signal,
+    timeout: 6000
+  })
+}
+
 /** Get current position for a symbol */
 export function getQuickTradePosition (params) {
   return request({
@@ -33,34 +44,6 @@ export function getQuickTradeHistory (params) {
     url: '/api/quick-trade/history',
     method: 'get',
     params
-  })
-}
-
-/** Get Quick Trade AI decision audit rows */
-export function getQuickTradeAiDecisions (params) {
-  return request({
-    url: '/api/quick-trade/ai-decisions',
-    method: 'get',
-    params
-  })
-}
-
-/** Get Event Radar configuration and latest analysis */
-export function getQuickTradeEventRadar (params) {
-  return request({
-    url: '/api/quick-trade/event-radar',
-    method: 'get',
-    params
-  })
-}
-
-/** Run a paid, reference-only Event Radar analysis */
-export function analyzeQuickTradeEventRadar (data) {
-  return request({
-    url: '/api/quick-trade/event-radar/analyze',
-    method: 'post',
-    data,
-    timeout: 60000
   })
 }
 
@@ -80,4 +63,16 @@ export function cancelQuickTradeOrder (data) {
     method: 'post',
     data
   })
+}
+
+export function getQuickPositionHistory (params) {
+  return request({ url: '/api/quick-trade/position-history', method: 'get', params })
+}
+
+export function getQuickPositionProtection (params) {
+  return request({ url: '/api/quick-trade/position-protection', method: 'get', params })
+}
+
+export function updateQuickPositionProtection (data) {
+  return request({ url: '/api/quick-trade/position-protection', method: 'post', data })
 }

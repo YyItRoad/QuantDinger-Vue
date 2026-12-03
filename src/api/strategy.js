@@ -32,13 +32,18 @@ const api = {
   executorCreate: '/api/strategies/executors/create',
   strategyAssets: '/api/strategy-assets',
   strategyBacktestRun: '/api/backtest/run',
+  strategyBacktestJobs: '/api/backtest/jobs',
   strategyFactorResearch: '/api/backtest/factor-research',
+  strategyFactorBenchmark: '/api/backtest/factor-benchmark',
+  strategyFactorBenchmarkHistory: '/api/backtest/factor-benchmark/history',
+  strategyFactorBenchmarkGet: '/api/backtest/factor-benchmark/get',
   strategyFactorResearchHistory: '/api/backtest/factor-research/history',
   strategyFactorResearchGet: '/api/backtest/factor-research/get',
   strategyBacktestHistory: '/api/backtest/history',
   strategyBacktestGet: '/api/backtest/get',
   strategyEvolutionRun: '/api/strategy-evolution/run',
   strategyEvolutionEstimate: '/api/strategy-evolution/estimate',
+  strategyEvolutionPreflight: '/api/strategy-evolution/preflight',
   strategyEvolutionParameterSpace: '/api/strategy-evolution/parameter-space',
   strategyEvolutionJobs: '/api/strategy-evolution/jobs',
   scriptSources: '/api/strategies/script-sources',
@@ -114,21 +119,17 @@ export function deleteStrategy (id) {
   })
 }
 
-export function testExchangeConnection (exchangeConfig) {
-  return request({
-    url: api.testConnection,
-    method: 'post',
-    data: exchangeConfig
-  })
-}
-
-export function getStrategyTrades (id, lang) {
+export function getStrategyTrades (id, lang, { page, page_size: pageSize, group_by: groupBy, signal } = {}) {
   const params = { id }
   if (lang) params.lang = lang
+  if (page !== undefined) params.page = page
+  if (pageSize !== undefined) params.page_size = pageSize
+  if (groupBy !== undefined) params.group_by = groupBy
   return request({
     url: api.trades,
     method: 'get',
-    params
+    params,
+    signal
   })
 }
 
@@ -153,14 +154,6 @@ export function getStrategyPositions (id) {
     url: api.positions,
     method: 'get',
     params: { id }
-  })
-}
-
-export function getAccountPositions (params = {}) {
-  return request({
-    url: api.accountPositions,
-    method: 'get',
-    params
   })
 }
 
@@ -329,25 +322,24 @@ export function getIndicatorListForStrategy (params = {}) {
 }
 
 export function getStrategyReviewReport (id, data = {}) {
+  const payload = { ...data }
+  const configuredTimeout = Number(payload.timeout)
+  const timeout = Number.isFinite(configuredTimeout) && configuredTimeout > 0
+    ? configuredTimeout
+    : AI_GENERATE_TIMEOUT
+  delete payload.timeout
   return request({
     url: api.reviewReport,
     method: 'post',
     params: { id },
-    data
+    data: payload,
+    timeout
   })
 }
 
 export function getStrategyReviewReportHistory (id, params = {}) {
   return request({
     url: api.reviewReportHistory,
-    method: 'get',
-    params: { id, ...params }
-  })
-}
-
-export function getStrategyLogs (id, params = {}) {
-  return request({
-    url: api.logs,
     method: 'get',
     params: { id, ...params }
   })
@@ -369,23 +361,20 @@ export function repairStrategyPositionOwnership (data) {
   })
 }
 
-export function getStrategyAssetList (params = {}) {
+export function startStrategyBacktestJob (data) {
   return request({
-    url: api.strategyAssets,
-    method: 'get',
-    params
+    url: api.strategyBacktestJobs,
+    method: 'post',
+    data,
+    timeout: 30000
   })
 }
 
-export function runStrategyBacktest (data) {
-  const payload = { ...(data || {}) }
-  const timeout = Number(payload.timeout) > 0 ? Number(payload.timeout) : BACKTEST_TIMEOUT
-  delete payload.timeout
+export function getStrategyBacktestJob (jobId) {
   return request({
-    url: api.strategyBacktestRun,
-    method: 'post',
-    data: payload,
-    timeout
+    url: `${api.strategyBacktestJobs}/${jobId}`,
+    method: 'get',
+    timeout: 30000
   })
 }
 
@@ -395,6 +384,18 @@ export function runStrategyFactorResearch (data) {
   delete payload.timeout
   return request({
     url: api.strategyFactorResearch,
+    method: 'post',
+    data: payload,
+    timeout
+  })
+}
+
+export function runStrategyFactorBenchmark (data) {
+  const payload = { ...(data || {}) }
+  const timeout = Number(payload.timeout) > 0 ? Number(payload.timeout) : BACKTEST_TIMEOUT
+  delete payload.timeout
+  return request({
+    url: api.strategyFactorBenchmark,
     method: 'post',
     data: payload,
     timeout
@@ -414,6 +415,22 @@ export function getStrategyFactorResearchRun (runId) {
     url: api.strategyFactorResearchGet,
     method: 'get',
     params: { runId }
+  })
+}
+
+export function getStrategyFactorBenchmarkHistory (params = {}) {
+  return request({
+    url: api.strategyFactorBenchmarkHistory,
+    method: 'get',
+    params
+  })
+}
+
+export function getStrategyFactorBenchmarkRun (benchmarkId) {
+  return request({
+    url: api.strategyFactorBenchmarkGet,
+    method: 'get',
+    params: { benchmarkId }
   })
 }
 
@@ -447,6 +464,15 @@ export function estimateStrategyEvolution (data) {
     url: api.strategyEvolutionEstimate,
     method: 'post',
     data
+  })
+}
+
+export function preflightStrategyEvolution (data) {
+  return request({
+    url: api.strategyEvolutionPreflight,
+    method: 'post',
+    data,
+    timeout: 120000
   })
 }
 

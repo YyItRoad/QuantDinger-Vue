@@ -30,6 +30,9 @@ const marketApi = {
   GetMarketTypes: '/api/market/types',
   // Symbol search
   SearchSymbols: '/api/market/symbols/search',
+  SearchAssets: '/api/market/assets/search',
+  GetAssetCapabilities: '/api/market/assets/capabilities',
+  GetSymbolCapabilities: '/api/market/symbols/capabilities',
   GetHotSymbols: '/api/market/symbols/hot'
 }
 
@@ -57,13 +60,10 @@ export function removeWatchlist (parameter) {
   })
 }
 
-export function getWatchlistPrices (parameter) {
+export function getWatchlistPrices () {
   return request({
     url: marketApi.GetWatchlistPrices,
-    method: 'get',
-    params: {
-      watchlist: JSON.stringify(parameter.watchlist || [])
-    }
+    method: 'get'
   })
 }
 
@@ -121,14 +121,6 @@ export function deleteChatSession (sessionId) {
   return request({
     url: `${marketApi.DeleteChatSession}/${sessionId}`,
     method: 'delete'
-  })
-}
-
-export function saveChatHistory (parameter) {
-  return request({
-    url: marketApi.SaveChatHistory,
-    method: 'post',
-    data: parameter
   })
 }
 
@@ -284,30 +276,37 @@ export function clearChatSessionMemory (sessionId) {
   })
 }
 
-export function getConfig () {
-  return request({
-    url: marketApi.GetConfig,
-    method: 'get'
-  })
-}
-
-export function getMenuFooterConfig () {
-  return request({
-    url: marketApi.GetMenuFooterConfig,
-    method: 'get'
-  })
-}
-
-export function getMarketTypes () {
-  return request({
-    url: marketApi.GetMarketTypes,
-    method: 'get'
-  })
-}
-
 export function searchSymbols (parameter) {
   return request({
     url: marketApi.SearchSymbols,
+    method: 'get',
+    params: parameter
+  })
+}
+
+export function searchAssets (parameter) {
+  return request({
+    url: marketApi.SearchAssets,
+    method: 'get',
+    params: parameter
+  })
+}
+
+export function getFuturesProducts () {
+  return request({ url: '/api/market/futures/products', method: 'get' })
+}
+
+export function getAssetCapabilities (parameter) {
+  return request({
+    url: marketApi.GetAssetCapabilities,
+    method: 'get',
+    params: parameter
+  })
+}
+
+export function getSymbolCapabilities (parameter) {
+  return request({
+    url: marketApi.GetSymbolCapabilities,
     method: 'get',
     params: parameter
   })

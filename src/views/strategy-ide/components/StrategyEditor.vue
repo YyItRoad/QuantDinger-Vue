@@ -11,7 +11,7 @@
       }"
     >
       <div class="code-col">
-        <div class="code-section">
+        <div class="code-section" :class="{ 'code-section--first-run': firstRunEmpty && !hiddenSource }">
           <div class="section-header">
             <div class="section-title-wrap">
               <span class="section-title">
@@ -61,6 +61,55 @@
             <span>{{ hiddenDescription || $t('trading-assistant.editor.hiddenCodeDesc') }}</span>
           </div>
           <div v-else ref="editorContainer" class="code-editor-container"></div>
+          <div v-if="firstRunEmpty && !hiddenSource" class="strategy-first-run">
+            <div class="strategy-first-run__content" :class="{ 'strategy-first-run__content--without-market': !marketplaceEnabled }">
+              <span class="strategy-first-run__eyebrow">
+                <a-icon type="rocket" /> Strategy API V2
+              </span>
+              <h2>{{ $t('strategyIde.onboarding.title') }}</h2>
+              <p>{{ $t('strategyIde.onboarding.description') }}</p>
+
+              <div class="strategy-first-run__actions" :style="{ '--entry-columns': marketplaceEnabled ? 3 : 2 }">
+                <button type="button" class="strategy-start-card strategy-start-card--primary" @click="openTemplatePicker">
+                  <span class="strategy-start-card__icon"><a-icon type="appstore" /></span>
+                  <span class="strategy-start-card__copy">
+                    <strong>{{ $t('strategyIde.onboarding.templateTitle') }}</strong>
+                    <small>{{ $t('strategyIde.onboarding.templateDescription') }}</small>
+                  </span>
+                  <a-icon type="arrow-right" class="strategy-start-card__arrow" />
+                </button>
+                <button type="button" class="strategy-start-card" @click="startWithAi">
+                  <span class="strategy-start-card__icon"><a-icon type="robot" /></span>
+                  <span class="strategy-start-card__copy">
+                    <strong>{{ $t('strategyIde.onboarding.aiTitle') }}</strong>
+                    <small>{{ $t('strategyIde.onboarding.aiDescription') }}</small>
+                  </span>
+                  <a-icon type="arrow-right" class="strategy-start-card__arrow" />
+                </button>
+                <router-link v-if="marketplaceEnabled" class="strategy-start-card" :to="{ path: '/indicator-community', query: { asset_type: 'script_template' } }">
+                  <span class="strategy-start-card__icon"><a-icon type="shop" /></span>
+                  <span class="strategy-start-card__copy">
+                    <strong>{{ $t('strategyOnboarding.marketTitle') }}</strong>
+                    <small>{{ $t('strategyOnboarding.marketDescription') }}</small>
+                  </span>
+                  <a-icon type="arrow-right" class="strategy-start-card__arrow" />
+                </router-link>
+              </div>
+
+              <button type="button" class="strategy-first-run__blank" @click="startBlankStrategy">
+                <a-icon type="code" />
+                <span>
+                  <strong>{{ $t('strategyIde.onboarding.blankTitle') }}</strong>
+                  <small>{{ $t('strategyIde.onboarding.blankDescription') }}</small>
+                </span>
+              </button>
+
+              <div class="strategy-first-run__workflow">
+                <a-icon type="check-circle" />
+                {{ $t('strategyIde.onboarding.workflowHint') }}
+              </div>
+            </div>
+          </div>
         </div>
         <div v-if="!isSplitSideMode && $slots['ai-workspace']" class="strategy-ai-workspace-host">
           <slot name="ai-workspace"></slot>
@@ -75,7 +124,6 @@
                 <div class="runtime-setup__head">
                   <div class="runtime-setup__copy">
                     <strong>{{ $t('strategyBuilder.setupTitle') }}</strong>
-                    <span>{{ $t('strategyBuilder.setupDescription') }}</span>
                   </div>
                   <span v-if="runtimeCapabilities.hasInstrument" class="runtime-market-badge">
                     <a-icon type="global" /> {{ runtimeMarketLabel }}
@@ -92,18 +140,34 @@
                     </span>
                     <a-select
                       show-search
-                      :filter-option="false"
+                      option-label-prop="label"
+                      :filter-option="filterRuntimeSymbolOption"
                       :value="runtimeSymbolValue"
                       :loading="runtimeSymbolLoading"
                       :placeholder="$t('strategyBuilder.symbolPlaceholder')"
-                      @search="$emit('runtime-symbol-search', $event)"
-                      @change="$emit('runtime-symbol-change', $event)"
+                      :dropdown-class-name="isDark ? 'watchlist-select-dropdown watchlist-select-dropdown--dark' : 'watchlist-select-dropdown'"
+                      @change="handleRuntimeSymbolChange"
                       @dropdownVisibleChange="handleRuntimeSymbolDropdown"
                     >
-                      <a-select-option v-for="option in runtimeSymbolOptions" :key="option.value" :value="option.value">
+                      <a-select-option
+                        v-for="option in runtimeSymbolOptions"
+                        :key="option.value"
+                        :value="option.value"
+                        :label="option.symbol"
+                        :title="[option.symbol, option.context_label].filter(Boolean).join(' · ')"
+                      >
                         <span class="runtime-symbol-option">
-                          <a-icon v-if="option.is_watchlist" type="star" theme="filled" />
-                          <span>{{ option.label }}</span>
+                          <span class="runtime-symbol-market" :class="'runtime-symbol-market--' + String(option.market || '').toLowerCase()">
+                            {{ runtimeOptionMarketLabel(option.market) }}
+                          </span>
+                          <strong>{{ option.symbol }}</strong>
+                          <span class="runtime-symbol-context">{{ option.context_label }}</span>
+                        </span>
+                      </a-select-option>
+                      <a-select-option key="__add__" value="__add__" class="runtime-symbol-add-option">
+                        <span class="runtime-symbol-add-row">
+                          <a-icon type="plus" />
+                          <span>{{ $t('watchlistAssets.add') }}</span>
                         </span>
                       </a-select-option>
                     </a-select>
@@ -121,10 +185,13 @@
                     class="runtime-field runtime-field--wide"
                   >
                     <span>{{ $t('strategyBuilder.product') }}</span>
-                    <a-radio-group class="runtime-product-switch" :value="runtimeConfig.market_type" button-style="solid" @change="emitRuntimeChange('market_type', $event.target.value)">
+                    <a-radio-group v-if="runtimeProductCanSwitch" class="runtime-product-switch" :value="runtimeConfig.market_type" button-style="solid" @change="emitRuntimeChange('market_type', $event.target.value)">
                       <a-radio-button value="spot">{{ $t('strategyBuilder.spot') }}</a-radio-button>
                       <a-radio-button value="swap">{{ $t('strategyBuilder.swap') }}</a-radio-button>
                     </a-radio-group>
+                    <a-tag v-else class="runtime-product-fixed">
+                      {{ runtimeConfig.market_type === 'swap' ? $t('strategyBuilder.swap') : $t('strategyBuilder.spot') }}
+                    </a-tag>
                   </label>
                   <label v-if="runtimeCapabilities.hasTimeframe" class="runtime-field" :class="{ 'runtime-field--wide': !runtimeCapabilities.hasDirection }">
                     <span>{{ $t('strategyBuilder.timeframe') }}</span>
@@ -148,13 +215,16 @@
               <div v-if="hasStrategyCode && activeParamTemplate" class="params-toolbar">
                 <div class="params-toolbar__summary">
                   <div class="panel-intro__title">
-                    {{ activeParamTemplateTitle }}
-                    <a-tag v-if="activeParamTemplate" color="green" class="params-count-tag">
+                    <span>{{ activeParamTemplateTitle }}</span>
+                    <a-tooltip v-if="activeParamTemplateDesc" :title="activeParamTemplateDesc">
+                      <button type="button" class="params-description-trigger" :aria-label="activeParamTemplateDesc">
+                        <a-icon type="exclamation-circle" />
+                      </button>
+                    </a-tooltip>
+                    <span v-if="activeParamTemplate" class="runtime-market-badge params-count-tag">
+                      <a-icon type="sliders" />
                       {{ (activeParamTemplate.params || []).length }} {{ $t('trading-assistant.editor.paramsTab') }}
-                    </a-tag>
-                  </div>
-                  <div class="panel-intro__desc">
-                    {{ activeParamTemplateDesc }}
+                    </span>
                   </div>
                 </div>
                 <div v-if="activeParamTemplate" class="params-actions">
@@ -287,6 +357,7 @@
                 <div class="template-card__meta">
                   <span>{{ (tpl.params || []).length }} {{ $t('trading-assistant.editor.paramsTab') }}</span>
                   <span>{{ $t('strategyV2.apiBadge') }}</span>
+                  <span v-if="templateTaLibLabel(tpl)">{{ templateTaLibLabel(tpl) }}</span>
                 </div>
                 <div class="template-card__foot">
                   <span class="template-card__action">
@@ -399,7 +470,6 @@
     </div>
     <a-modal
       :visible="showTemplatePicker"
-      :title="$t('trading-assistant.editor.templateTab')"
       :footer="null"
       :width="980"
       :destroy-on-close="false"
@@ -407,52 +477,66 @@
       :wrap-class-name="isDark ? 'script-template-picker script-template-picker--dark' : 'script-template-picker'"
       @cancel="showTemplatePicker = false"
     >
-      <div class="panel-intro panel-intro--compact">
-        <div class="panel-intro__title">
-          {{ templatePickerTitle }}
-          <a-tag color="green">{{ visibleTemplates.length }}</a-tag>
+      <div slot="title" class="template-modal-heading">
+        <span class="template-modal-heading__icon"><a-icon type="appstore" /></span>
+        <div class="template-modal-heading__copy">
+          <strong>{{ templatePickerTitle }}</strong>
+          <small>{{ templatePickerDescription }}</small>
         </div>
-        <div class="panel-intro__desc">{{ templatePickerDescription }}</div>
+        <span class="template-modal-heading__count">{{ visibleTemplates.length + 1 }}</span>
       </div>
 
-      <div class="template-picker-layout">
+      <div class="template-grid template-grid--modal">
         <div
-          class="blank-card"
+          class="template-card template-card--blank"
           :class="{ active: isBlankScript }"
+          role="button"
+          tabindex="0"
           @click="loadBlankTemplate"
+          @keydown.enter="loadBlankTemplate"
+          @keydown.space.prevent="loadBlankTemplate"
         >
-          <div class="blank-card__body">
-            <div class="blank-card__title">{{ $t('trading-assistant.editor.blankTemplate') }}</div>
-            <div class="blank-card__desc">{{ blankTemplateDescription }}</div>
+          <div class="template-card__head">
+            <span class="template-card__icon"><a-icon type="code" /></span>
+            <span class="template-card__name">{{ $t('trading-assistant.editor.blankTemplate') }}</span>
+            <a-icon v-if="isBlankScript" type="check-circle" theme="filled" class="template-card__check" />
           </div>
-          <a-icon v-if="isBlankScript" type="check-circle" theme="filled" class="blank-card__check" />
+          <div class="template-card__desc">{{ blankTemplateDescription }}</div>
+          <div class="template-card__meta">
+            <span>{{ $t('strategyIde.onboarding.blankMeta') }}</span>
+            <span>Strategy API V2</span>
+          </div>
+          <div class="template-card__foot">
+            <span class="template-card__action">
+              {{ $t('strategyIde.onboarding.useBlank') }}
+              <a-icon type="arrow-right" />
+            </span>
+          </div>
         </div>
-      </div>
-
-      <div class="template-section-label">
-        {{ templateSectionTitle }}
-      </div>
-
-      <a-empty v-if="!visibleTemplates.length" class="template-empty" :description="$t('trading-assistant.editor.templateEmpty')" />
-      <div v-else class="template-grid template-grid--modal">
         <div
           v-for="tpl in visibleTemplates"
           :key="tpl.key"
           class="template-card"
           :data-testid="`strategy-template-${tpl.key}`"
           :class="[`template-card--${tpl.accent || 'blue'}`, { active: selectedTemplateKey === tpl.key, disabled: readonly }]"
+          role="button"
+          tabindex="0"
           @click="loadTemplate(tpl.key, { focusParams: true, resetParams: true })"
+          @keydown.enter="loadTemplate(tpl.key, { focusParams: true, resetParams: true })"
+          @keydown.space.prevent="loadTemplate(tpl.key, { focusParams: true, resetParams: true })"
         >
           <div class="template-card__head">
             <span class="template-card__icon">
               <a-icon :type="safeTemplateIcon(tpl)" />
             </span>
             <span class="template-card__name">{{ getTemplateTitle(tpl) }}</span>
+            <a-icon v-if="selectedTemplateKey === tpl.key" type="check-circle" theme="filled" class="template-card__check" />
           </div>
           <div class="template-card__desc">{{ getTemplateDesc(tpl) }}</div>
           <div class="template-card__meta">
             <span>{{ (tpl.params || []).length }} {{ $t('trading-assistant.editor.paramsTab') }}</span>
             <span>{{ $t('strategyV2.apiBadge') }}</span>
+            <span v-if="templateTaLibLabel(tpl)">{{ templateTaLibLabel(tpl) }}</span>
           </div>
           <div class="template-card__foot">
             <span class="template-card__action">
@@ -519,7 +603,9 @@ export default {
     runtimeSymbolOptions: { type: Array, default: () => [] },
     runtimeSymbolLoading: { type: Boolean, default: false },
     runtimeWatchlistCount: { type: Number, default: 0 },
-    runtimeCapabilities: { type: Object, default: () => ({}) }
+    runtimeCapabilities: { type: Object, default: () => ({}) },
+    runtimeAvailableMarketTypes: { type: Array, default: () => ['spot', 'swap'] },
+    firstRunEmpty: { type: Boolean, default: false }
   },
   data () {
     return {
@@ -540,6 +626,9 @@ export default {
     }
   },
   computed: {
+    marketplaceEnabled () {
+      return this.$store.state.features.config.marketplace_enabled !== false
+    },
     isSplitSideMode () {
       return this.sideMode === 'split'
     },
@@ -552,16 +641,20 @@ export default {
     hasStrategyConfiguration () {
       return this.hasRuntimeControls || !!this.activeParamTemplate
     },
+    runtimeProductCanSwitch () {
+      return [...new Set((this.runtimeAvailableMarketTypes || []).map(value => String(value || '').toLowerCase()))]
+        .filter(value => value === 'spot' || value === 'swap')
+        .length > 1
+    },
     runtimeSymbolValue () {
       const market = String(this.runtimeConfig.market_category || '')
       const symbol = String(this.runtimeConfig.symbol || '').toUpperCase()
-      const marketType = String(this.runtimeConfig.market_type || '')
-      const exchangeId = String(this.runtimeConfig.exchange_id || '')
+      const assetId = Number(this.runtimeConfig.asset_id || 0)
       const exact = this.runtimeSymbolOptions.find(option => (
         String(option.market || '') === market &&
-        String(option.symbol || '').toUpperCase() === symbol &&
-        (!marketType || !option.market_type || String(option.market_type) === marketType) &&
-        (!this.runtimeCapabilities.hasExchange || !option.exchange_id || String(option.exchange_id) === exchangeId)
+        (assetId > 0
+          ? Number(option.asset_id || 0) === assetId
+          : String(option.symbol || '').toUpperCase() === symbol)
       ))
       return exact ? exact.value : symbol
     },
@@ -909,6 +1002,7 @@ export default {
       this.templateDirty = false
       this.setCode('')
       this.$emit('template-change', { key: '', params: {} })
+      this.$emit('starter-selected', 'blank')
       this.activeTab = this.isSplitSideMode ? 'params' : 'templates'
       this.showTemplatePicker = false
       if (!silent) {
@@ -919,6 +1013,15 @@ export default {
     openTemplatePicker () {
       if (this.readonly || this.hiddenSource) return
       this.showTemplatePicker = true
+    },
+
+    startWithAi () {
+      this.$emit('start-ai')
+    },
+
+    startBlankStrategy () {
+      this.$emit('starter-selected', 'blank')
+      this.scheduleEditorRefresh()
     },
 
     openTemplateEntry () {
@@ -940,6 +1043,7 @@ export default {
       }
       this.templateDirty = true
       this.applySelectedTemplateToCode({ silent: true })
+      this.$emit('starter-selected', 'template')
       if (focusParams) {
         this.activeTab = 'params'
       }
@@ -1077,6 +1181,30 @@ export default {
       if (visible) this.$emit('runtime-symbol-open')
     },
 
+    filterRuntimeSymbolOption (input, option) {
+      const props = option && option.componentOptions && option.componentOptions.propsData
+      const query = String(input || '').trim().toLowerCase()
+      if (!query) return true
+      return [props && props.label, props && props.title, props && props.value]
+        .filter(Boolean)
+        .some(value => String(value).toLowerCase().includes(query))
+    },
+
+    runtimeOptionMarketLabel (market) {
+      const value = String(market || '')
+      const key = `dashboard.analysis.market.${value}`
+      const translated = this.$t(key)
+      return translated === key ? value : translated
+    },
+
+    handleRuntimeSymbolChange (value) {
+      if (value === '__add__') {
+        this.$emit('runtime-symbol-add')
+        return
+      }
+      this.$emit('runtime-symbol-change', value)
+    },
+
     safeTemplateIcon (template) {
       const byKey = {
         classic_ema_atr_trend: 'line-chart',
@@ -1126,6 +1254,12 @@ export default {
       const key = `trading-assistant.template.${template.key}Desc`
       const translated = this.$t(key)
       return translated === key ? (template.desc || '') : translated
+    },
+
+    templateTaLibLabel (template) {
+      const metadata = (template && template.metadata) || {}
+      const version = String(metadata.taLibVersion || metadata.ta_lib_version || '').trim()
+      return version ? this.$t('strategyV2.taLibBadge', { version }) : ''
     },
 
     getParamPrecision (param) {
@@ -1213,7 +1347,7 @@ export default {
   grid-template-columns: minmax(280px, 18%) minmax(520px, 1fr) minmax(340px, 29%);
   grid-template-rows: minmax(0, 1fr);
   display: grid;
-  gap: 10px;
+  gap: 0;
   height: 100%;
 }
 
@@ -1237,7 +1371,7 @@ export default {
   justify-content: flex-end;
   gap: 8px;
   min-width: 0;
-  margin-bottom: 8px;
+  margin-bottom: 0;
 }
 
 .code-col {
@@ -1327,9 +1461,16 @@ export default {
     max-width: none;
     min-width: 0;
   }
+
+  .side-tabs--split,
+  .editor-layout--split .code-section {
+    border-right: 0;
+    border-bottom: 1px solid #e8e8e8;
+  }
 }
 
 .code-section {
+  position: relative;
   border: 1px solid #e8e8e8;
   border-radius: 8px;
   overflow: hidden;
@@ -1337,6 +1478,200 @@ export default {
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+.strategy-first-run {
+  position: absolute;
+  z-index: 4;
+  inset: 41px 0 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(56px, 18vh, 240px) clamp(24px, 4vw, 56px) 40px;
+  overflow-y: auto;
+  background: #f8fafc;
+}
+
+.strategy-first-run__content {
+  width: 100%;
+  max-width: 960px;
+  text-align: center;
+
+  &--without-market {
+    max-width: 760px;
+  }
+
+  h2 {
+    margin: 16px 0 10px;
+    color: #172033;
+    font-size: clamp(22px, 2vw, 26px);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  > p {
+    max-width: 600px;
+    margin: 0 auto;
+    color: #667085;
+    font-size: 14px;
+    line-height: 1.7;
+  }
+}
+
+.strategy-first-run__eyebrow {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--primary-color, #1890ff);
+  background: color-mix(in srgb, var(--primary-color, #1890ff) 6%, #fff);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.strategy-first-run__actions {
+  display: grid;
+  grid-template-columns: repeat(var(--entry-columns, 2), minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.strategy-start-card {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 104px;
+  padding: 20px;
+  border: 1px solid #dfe4ea;
+  border-radius: 10px;
+  color: #344054;
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+
+  &:hover,
+  &:focus-visible {
+    border-color: color-mix(in srgb, var(--primary-color, #1890ff) 54%, #dfe4ea);
+    background: color-mix(in srgb, var(--primary-color, #1890ff) 4%, #fff);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color, #1890ff);
+    outline-offset: 3px;
+  }
+
+  &--primary {
+    border-color: color-mix(in srgb, var(--primary-color, #1890ff) 32%, #dfe4ea);
+    background: color-mix(in srgb, var(--primary-color, #1890ff) 3%, #fff);
+  }
+}
+
+.strategy-start-card__icon {
+  display: inline-flex;
+  width: 38px;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  color: var(--primary-color, #1890ff);
+  background: color-mix(in srgb, var(--primary-color, #1890ff) 11%, transparent);
+  font-size: 17px;
+}
+
+.strategy-start-card__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+
+  strong {
+    color: #202939;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  small {
+    color: #667085;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+}
+
+.strategy-start-card__arrow {
+  color: #98a2b3;
+  font-size: 12px;
+}
+
+.strategy-first-run__blank {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 20px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  color: #667085;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--primary-color, #1890ff);
+    background: color-mix(in srgb, var(--primary-color, #1890ff) 6%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color, #1890ff);
+    outline-offset: 2px;
+  }
+
+  > span {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    column-gap: 10px;
+    row-gap: 2px;
+  }
+
+  strong {
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  small {
+    color: #7a8494;
+    font-size: 12px;
+  }
+}
+
+.strategy-first-run__workflow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+  color: #7a8494;
+  font-size: 12px;
+
+  .anticon {
+    color: inherit;
+  }
+}
+
+.editor-layout--split .code-section {
+  border: 0;
+  border-right: 1px solid #e8e8e8;
+  border-radius: 0;
 }
 
 .section-header {
@@ -1559,8 +1894,9 @@ export default {
 }
 
 .side-tabs--split {
-  border: 1px solid #e8e8e8;
-  border-radius: 8px;
+  border: 0;
+  border-right: 1px solid #e8e8e8;
+  border-radius: 0;
   background: #fff;
 
   ::v-deep .ant-tabs-content {
@@ -1623,13 +1959,18 @@ export default {
     flex-direction: column;
     align-content: start;
     overflow-y: auto;
-    gap: 8px;
-    padding: 10px;
+    gap: 0;
+    padding: 0 12px 12px;
   }
 
   .param-item {
+    flex: 0 0 auto;
     min-width: 0;
-    padding: 10px;
+    padding: 12px 0;
+    border: 0;
+    border-bottom: 1px solid #f0f0f0;
+    border-radius: 0;
+    background: transparent;
   }
 
   .params-empty-guide {
@@ -1659,6 +2000,34 @@ export default {
   }
 }
 
+.params-toolbar .params-count-tag {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.params-description-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--strategy-text-muted, #8490a2);
+  background: transparent;
+  font-size: 13px;
+  cursor: help;
+
+  &:hover,
+  &:focus-visible { color: var(--primary-color, #1890ff); }
+  &:focus-visible {
+    outline: 2px solid var(--primary-color, #1890ff);
+    outline-offset: 1px;
+  }
+}
+
 .params-count-tag {
   margin: 0;
   font-size: 10px;
@@ -1667,12 +2036,13 @@ export default {
 
 .runtime-setup {
   flex: 0 0 auto;
-  margin: 10px;
-  padding: 13px;
-  border: 1px solid #e7e9ed;
-  border-radius: 10px;
-  background: #fafbfc;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  margin: 0;
+  padding: 14px 12px;
+  border: 0;
+  border-bottom: 1px solid #e7e9ed;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
 }
 
 .runtime-setup__head {
@@ -1820,6 +2190,21 @@ export default {
   }
 }
 
+.runtime-product-fixed {
+  display: inline-flex;
+  width: 100%;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: #475467;
+  border-color: #dfe3e8;
+  border-radius: 7px;
+  background: #f8fafc;
+  font-weight: 600;
+  line-height: 32px;
+}
+
 .runtime-field--wide {
   grid-column-start: 1;
   grid-column-end: -1;
@@ -1829,19 +2214,56 @@ export default {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 
-  .anticon {
-    flex: 0 0 auto;
-    color: var(--primary-color, #faad14);
-    font-size: 11px;
-  }
-
-  span {
+  strong,
+  .runtime-symbol-context {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  strong {
+    flex: 0 0 auto;
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+
+.runtime-symbol-market {
+  display: inline-block;
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border-radius: 3px;
+  color: #fff;
+  background: #8c8c8c;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  line-height: 18px;
+}
+
+.runtime-symbol-market--crypto { background: #fa8c16; }
+.runtime-symbol-market--usstock { background: var(--primary-color, #1890ff); }
+.runtime-symbol-market--cnstock { background: #eb2f96; }
+.runtime-symbol-market--hkstock { background: #f5222d; }
+.runtime-symbol-market--forex { background: #52c41a; }
+.runtime-symbol-market--futures { background: #722ed1; }
+
+.runtime-symbol-context {
+  min-width: 0;
+  color: #8c8c8c;
+  font-size: 11px;
+}
+
+.runtime-symbol-add-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 28px;
+  color: var(--primary-color, #ff5a1f);
+  font-weight: 600;
 }
 
 .runtime-setup__hint {
@@ -1865,9 +2287,9 @@ export default {
 
 .theme-dark {
   .runtime-setup {
-    border-color: rgba(255, 255, 255, 0.09);
-    background: #1b1b1b;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+    border-color: #2a2a2a;
+    background: #111111;
+    box-shadow: none;
   }
 
   .runtime-setup__head strong,
@@ -2044,7 +2466,7 @@ export default {
   position: relative;
   padding: 11px 12px 10px 12px;
   border-radius: 8px;
-  border: 1px solid #262626;
+  border: 1px solid #e1e6ec;
   background: #fff;
   cursor: pointer;
   overflow: hidden;
@@ -2165,14 +2587,102 @@ export default {
 }
 
 .template-grid--modal .template-card {
-  min-height: 136px;
+  min-height: 142px;
   display: flex;
   flex-direction: column;
+  padding: 14px;
+  border-radius: 10px;
+
+  &::before {
+    display: none;
+  }
+
+  &:hover,
+  &:focus-visible {
+    border-color: color-mix(in srgb, var(--primary-color, #1890ff) 48%, #e1e6ec);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+    outline: 0;
+    transform: translateY(-1px);
+  }
+
+  &.active {
+    border-color: var(--primary-color, #1890ff);
+    background: color-mix(in srgb, var(--primary-color, #1890ff) 5%, #fff);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary-color, #1890ff) 18%, transparent);
+  }
 }
 
 .template-grid--modal .template-card__foot {
   margin-top: auto;
   padding-top: 7px;
+}
+
+.template-card--blank .template-card__icon {
+  color: #475467;
+  background: #eef1f5;
+}
+
+.template-card__check {
+  flex: 0 0 auto;
+  color: var(--primary-color, #1890ff);
+  font-size: 15px;
+}
+
+.template-modal-heading {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding-right: 26px;
+}
+
+.template-modal-heading__icon {
+  display: inline-flex;
+  width: 38px;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  color: var(--primary-color, #1890ff);
+  background: color-mix(in srgb, var(--primary-color, #1890ff) 10%, transparent);
+  font-size: 17px;
+}
+
+.template-modal-heading__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+
+  strong {
+    color: #202939;
+    font-size: 16px;
+    font-weight: 650;
+    line-height: 1.3;
+  }
+
+  small {
+    overflow: hidden;
+    color: #7a8494;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.template-modal-heading__count {
+  display: inline-flex;
+  min-width: 28px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--primary-color, #1890ff);
+  background: color-mix(in srgb, var(--primary-color, #1890ff) 9%, transparent);
+  font-size: 11px;
+  font-weight: 650;
 }
 
 @media (max-width: 900px) {
@@ -2285,21 +2795,60 @@ export default {
   min-height: 200px;
 }
 
-.script-template-picker {
-  .ant-modal-body {
-    padding: 16px;
-  }
-}
-
 .theme-dark {
   .code-section {
-    border-color: #303030;
+    border-color: #2a2a2a;
+    background: #111111;
+  }
+
+  .strategy-first-run {
+    background: #0d0d0d;
+  }
+
+  .strategy-first-run__content {
+    h2 { color: rgba(255, 255, 255, 0.92); }
+    > p { color: rgba(255, 255, 255, 0.6); }
+  }
+
+  .strategy-first-run__eyebrow {
+    background: color-mix(in srgb, var(--primary-color, #1890ff) 11%, #111);
+  }
+
+  .strategy-start-card {
+    border-color: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.76);
     background: #171717;
+
+    &:hover,
+    &:focus-visible {
+      border-color: color-mix(in srgb, var(--primary-color, #1890ff) 60%, rgba(255, 255, 255, 0.14));
+      background: #1b1b1b;
+    }
+
+    &--primary {
+      border-color: color-mix(in srgb, var(--primary-color, #1890ff) 45%, rgba(255, 255, 255, 0.12));
+      background: color-mix(in srgb, var(--primary-color, #1890ff) 7%, #171717);
+    }
+  }
+
+  .strategy-start-card__copy {
+    strong { color: rgba(255, 255, 255, 0.9); }
+    small { color: rgba(255, 255, 255, 0.6); }
+  }
+
+  .strategy-first-run__blank {
+    color: rgba(255, 255, 255, 0.58);
+
+    small { color: rgba(255, 255, 255, 0.5); }
+  }
+
+  .strategy-first-run__workflow {
+    color: rgba(255, 255, 255, 0.5);
   }
 
   .section-header {
-    background: #202020;
-    border-color: #303030;
+    background: #171717;
+    border-color: #2a2a2a;
   }
 
   .section-title {
@@ -2313,12 +2862,12 @@ export default {
   }
 
   .side-tabs {
-    border-color: #303030;
-    background: #191919;
+    border-color: #2a2a2a;
+    background: #111111;
 
     ::v-deep .ant-tabs-bar {
-      background: #202020;
-      border-bottom-color: #303030;
+      background: #171717;
+      border-bottom-color: #2a2a2a;
     }
 
     ::v-deep .ant-tabs-nav .ant-tabs-tab {
@@ -2335,21 +2884,33 @@ export default {
   }
 
   .side-tabs--split {
-    border-color: #303030;
-    background: #191919;
+    border-color: #2a2a2a;
+    background: #111111;
 
     .split-param-pane {
-      background: #191919;
-      border-color: #303030;
+      background: #111111;
+      border-color: #2a2a2a;
     }
 
     .params-toolbar {
-      border-bottom-color: #303030;
-      background: #202020;
+      border-bottom-color: #2a2a2a;
+      background: #171717;
     }
 
     .params-actions {
       background: transparent;
+    }
+
+    .param-item {
+      border-color: #2a2a2a;
+      background: transparent;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .side-tabs--split,
+    .editor-layout--split .code-section {
+      border-bottom-color: #2a2a2a;
     }
   }
 
@@ -2366,8 +2927,8 @@ export default {
   }
 
   .panel-intro {
-    background: #1c1c1c;
-    border-color: rgba(255, 255, 255, 0.08);
+    background: #171717;
+    border-color: #2a2a2a;
   }
 
   .panel-intro__title,
@@ -2385,8 +2946,8 @@ export default {
   .param-item,
   .blank-card,
   .template-card {
-    border-color: #303030;
-    background: #202020;
+    border-color: #2a2a2a;
+    background: #171717;
   }
 
   .param-item--strategy-name {
@@ -2399,8 +2960,9 @@ export default {
 
     &:hover,
     &.active {
-      border-color: var(--primary-color-active, #177ddc);
-      background: rgba(23, 125, 220, 0.06);
+      border-color: var(--primary-color, #ff5b21);
+      background: #1b1b1b;
+      box-shadow: inset 3px 0 0 var(--primary-color, #ff5b21);
     }
 
     &__title {
@@ -2417,7 +2979,7 @@ export default {
     }
 
     &__check {
-      color: var(--primary-color-hover, #40a9ff);
+      color: var(--primary-color, #ff5b21);
     }
   }
 
@@ -2432,8 +2994,12 @@ export default {
   .template-card {
     &:hover,
     &.active {
-      border-color: rgba(23, 125, 220, 0.45);
-      background: rgba(23, 125, 220, 0.06);
+      border-color: var(--primary-color, #ff5b21);
+      background: #1b1b1b;
+    }
+
+    &.active {
+      box-shadow: inset 3px 0 0 var(--primary-color, #ff5b21);
     }
 
     &__badge {
@@ -2455,14 +3021,14 @@ export default {
     }
 
     &__action {
-      color: var(--primary-color-hover, #40a9ff);
+      color: var(--primary-color, #ff5b21);
     }
   }
 
   .template-item:hover,
   .template-item.active {
-    border-color: var(--primary-color-active, #177ddc);
-    background: rgba(23, 125, 220, 0.06);
+    border-color: var(--primary-color, #ff5b21);
+    background: #1b1b1b;
   }
 
   .tpl-name {
@@ -2529,6 +3095,126 @@ export default {
     ::v-deep .CodeMirror-linenumber {
       color: rgba(255, 255, 255, 0.32);
     }
+  }
+}
+
+@media (max-width: 760px) {
+  .strategy-first-run {
+    position: relative;
+    inset: auto;
+    min-height: 420px;
+    padding: 28px 18px;
+  }
+
+  .strategy-first-run__actions {
+    grid-template-columns: 1fr;
+  }
+
+  .template-modal-heading__copy small {
+    white-space: normal;
+  }
+}
+</style>
+
+<style lang="less">
+@import '../../../components/Watchlist/watchlist-select.less';
+
+.script-template-picker {
+  .ant-modal {
+    top: 36px;
+    padding-bottom: 36px;
+  }
+
+  .ant-modal-content {
+    overflow: hidden;
+    border: 1px solid #e5e9ef;
+    border-radius: 12px;
+    box-shadow: 0 22px 64px rgba(15, 23, 42, 0.18);
+  }
+
+  .ant-modal-header {
+    padding: 18px 20px;
+    border-bottom-color: #e8ebf0;
+  }
+
+  .ant-modal-close-x {
+    width: 56px;
+    height: 56px;
+    line-height: 56px;
+  }
+
+  .ant-modal-body {
+    max-height: calc(100vh - 156px);
+    padding: 18px 20px 20px;
+    overflow-y: auto;
+    background: #f8fafc;
+  }
+}
+
+.script-template-picker--dark {
+  .ant-modal-content {
+    border-color: #303030;
+    background: #151515;
+    box-shadow: 0 24px 72px rgba(0, 0, 0, 0.48);
+  }
+
+  .ant-modal-header {
+    border-bottom-color: #2c2c2c;
+    background: #171717;
+  }
+
+  .ant-modal-close {
+    color: rgba(255, 255, 255, 0.5);
+  }
+
+  .ant-modal-body {
+    background: #111;
+  }
+
+  .template-modal-heading__copy strong {
+    color: rgba(255, 255, 255, 0.92);
+  }
+
+  .template-modal-heading__copy small {
+    color: rgba(255, 255, 255, 0.42);
+  }
+
+  .template-card {
+    border-color: #303030;
+    background: #181818;
+  }
+
+  .template-card:hover,
+  .template-card:focus-visible,
+  .template-card.active {
+    border-color: var(--primary-color, #1890ff);
+    background: #1d1d1d;
+  }
+
+  .template-card.active {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary-color, #1890ff) 22%, transparent);
+  }
+
+  .template-card__name {
+    color: rgba(255, 255, 255, 0.9);
+  }
+
+  .template-card__desc {
+    color: rgba(255, 255, 255, 0.43);
+  }
+
+  .template-card__meta span {
+    color: rgba(255, 255, 255, 0.54);
+    background: rgba(255, 255, 255, 0.07);
+  }
+
+  .template-card--blank .template-card__icon {
+    color: rgba(255, 255, 255, 0.68);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .ant-empty-description {
+    color: rgba(255, 255, 255, 0.44);
   }
 }
 </style>

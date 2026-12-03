@@ -87,53 +87,72 @@
         </a-tooltip>
       </div>
       <div class="chart-content-area">
-        <div v-if="showIndicatorToolbar" class="indicator-toolbar">
-          <div
-            v-for="indicator in indicatorButtons"
-            :key="indicator.id"
-            class="indicator-btn"
-            :class="{ active: isIndicatorActive(indicator.id) }"
-            @click="handleIndicatorButtonClick(indicator)"
-            :title="indicator.name"
+        <div
+          v-if="showIndicatorToolbar && (showIndicatorLibraryTrigger || activePresetIndicators.length)"
+          class="indicator-toolbar"
+          :class="{ 'indicator-toolbar--overlay': !showIndicatorLibraryTrigger }"
+        >
+          <a-dropdown
+            v-if="showIndicatorLibraryTrigger"
+            :trigger="['click']"
+            placement="bottomLeft"
+            :get-popup-container="chartModalGetContainer"
+            :overlay-class-name="chartTheme === 'dark' ? 'chart-indicator-menu chart-indicator-menu--dark' : 'chart-indicator-menu'"
           >
-            {{ indicator.shortName }}
-          </div>
-        </div>
-        <div v-if="showIndicatorToolbar && activePresetIndicators.length" class="indicator-active-bar">
-          <div
-            v-for="indicator in activePresetIndicators"
-            :key="indicator.instanceId || indicator.id"
-            class="indicator-active-chip"
-            :class="{ 'indicator-active-chip--hidden': indicator.visible === false }"
-          >
-            <span class="indicator-active-chip__label" @click="openIndicatorEditor(indicator)">
-              {{ formatIndicatorInstanceLabel(indicator) }}
-            </span>
-            <a-tooltip :title="indicator.visible === false ? $t('indicatorIde.editor.showIndicator') : $t('indicatorIde.editor.hideIndicator')">
-              <a-icon
-                :type="indicator.visible === false ? 'eye-invisible' : 'eye'"
-                class="indicator-active-chip__action"
-                @click.stop="toggleIndicatorVisibility(indicator)"
-              />
-            </a-tooltip>
-            <a-tooltip :title="$t('indicatorIde.editor.settings')">
-              <a-icon
-                type="setting"
-                class="indicator-active-chip__action"
-                @click.stop="openIndicatorEditor(indicator)"
-              />
-            </a-tooltip>
-            <a-tooltip :title="$t('indicatorIde.editor.deleteIndicator')">
-              <a-icon
-                type="close"
-                class="indicator-active-chip__action"
-                @click.stop="removeIndicatorInstance(indicator)"
-              />
-            </a-tooltip>
+            <a-button size="small" class="indicator-library-trigger">
+              <a-icon type="plus" />
+              <span>{{ $t('indicatorIde.toolbar.indicator') }}</span>
+              <a-icon type="down" />
+            </a-button>
+            <a-menu slot="overlay" class="indicator-library-menu">
+              <a-menu-item
+                v-for="indicator in indicatorButtons"
+                :key="indicator.id"
+                @click="handleIndicatorButtonClick(indicator)"
+              >
+                <span class="indicator-library-menu__item">
+                  <span>{{ indicator.name }}</span>
+                  <a-icon v-if="isIndicatorActive(indicator.id)" type="check" />
+                </span>
+              </a-menu-item>
+            </a-menu>
+          </a-dropdown>
+          <div v-if="activePresetIndicators.length" class="indicator-active-bar">
+            <div
+              v-for="indicator in activePresetIndicators"
+              :key="indicator.instanceId || indicator.id"
+              class="indicator-active-chip"
+              :class="{ 'indicator-active-chip--hidden': indicator.visible === false }"
+            >
+              <span class="indicator-active-chip__label" @click="openIndicatorEditor(indicator)">
+                {{ formatIndicatorInstanceLabel(indicator) }}
+              </span>
+              <a-tooltip :title="indicator.visible === false ? $t('indicatorIde.editor.showIndicator') : $t('indicatorIde.editor.hideIndicator')">
+                <a-icon
+                  :type="indicator.visible === false ? 'eye-invisible' : 'eye'"
+                  class="indicator-active-chip__action"
+                  @click.stop="toggleIndicatorVisibility(indicator)"
+                />
+              </a-tooltip>
+              <a-tooltip :title="$t('indicatorIde.editor.settings')">
+                <a-icon
+                  type="setting"
+                  class="indicator-active-chip__action"
+                  @click.stop="openIndicatorEditor(indicator)"
+                />
+              </a-tooltip>
+              <a-tooltip :title="$t('indicatorIde.editor.deleteIndicator')">
+                <a-icon
+                  type="close"
+                  class="indicator-active-chip__action"
+                  @click.stop="removeIndicatorInstance(indicator)"
+                />
+              </a-tooltip>
+            </div>
           </div>
         </div>
         <div
-          id="kline-chart-container"
+          ref="chartContainerRef"
           class="kline-chart-container"
         ></div>
         <canvas
@@ -141,6 +160,35 @@
           class="qd-wm-layer"
           :class="{ 'qd-wm-layer--dark': chartTheme === 'dark' }"
         ></canvas>
+        <div
+          v-for="table in indicatorTables"
+          :key="table.runtimeKey"
+          class="qd-indicator-table"
+          :class="[`qd-indicator-table--${table.position}`, { 'qd-indicator-table--compact': table.compact }]"
+          :style="indicatorTableStyle(table)"
+        >
+          <div v-if="table.title" class="qd-indicator-table__title">{{ table.title }}</div>
+          <div class="qd-indicator-table__grid">
+            <div v-if="table.columns.length" class="qd-indicator-table__row qd-indicator-table__row--header">
+              <span
+                v-for="(cell, cellIndex) in table.columns"
+                :key="`header-${cellIndex}`"
+                :style="indicatorTableCellStyle(cell)"
+              >{{ cell.text }}</span>
+            </div>
+            <div
+              v-for="(row, rowIndex) in table.rows"
+              :key="`row-${rowIndex}`"
+              class="qd-indicator-table__row"
+            >
+              <span
+                v-for="(cell, cellIndex) in row"
+                :key="`cell-${rowIndex}-${cellIndex}`"
+                :style="indicatorTableCellStyle(cell)"
+              >{{ cell.text }}</span>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div v-if="loading && !klineData.length" class="chart-overlay">
@@ -228,12 +276,26 @@
 </template>
 
 <script>
-import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick, watch, shallowRef, getCurrentInstance } from 'vue'
+import { ref, reactive, computed, onMounted, onActivated, onDeactivated, onBeforeUnmount, nextTick, watch, shallowRef, getCurrentInstance } from 'vue'
 import { init, registerIndicator, registerOverlay } from 'klinecharts'
 import request from '@/utils/request'
 import { inferMarketPricePrecision } from '@/utils/marketPricePrecision.mjs'
+import { buildRenkoBricks } from '@/utils/renko.mjs'
+import { buildHeikinAshiRows, buildHlcAreaRows, buildRangeBars } from '@/utils/price-chart-transforms.mjs'
+import { captureChartViewport, restoreChartViewport } from '@/utils/chartViewport.mjs'
 import ExchangeKlineWs from '@/utils/exchangeWs'
 import { splitIndicatorPlotsByPane } from '@/utils/indicatorPlotGrouping'
+import { buildIndicatorContextRequest } from '@/utils/indicatorRuntimeContext.mjs'
+import {
+  assignIndicatorSignalLanes,
+  isIndicatorLampPlot,
+  normalizeIndicatorCloudPointValue,
+  normalizeIndicatorLabelAnchor,
+  normalizeIndicatorLabelFontSize,
+  resolveIndicatorPlotTitle,
+  resolveIndicatorLabelTextColor,
+  normalizeIndicatorOutput
+} from '@/utils/indicatorOutputProtocol.mjs'
 import { usePyodide } from '@/services/pyodide/usePyodide'
 import {
   calculateSMA,
@@ -291,7 +353,15 @@ export default {
       type: Array,
       default: () => []
     },
+    quickTradePositions: {
+      type: Array,
+      default: () => []
+    },
     showIndicatorToolbar: {
+      type: Boolean,
+      default: true
+    },
+    showIndicatorLibraryTrigger: {
       type: Boolean,
       default: true
     },
@@ -333,8 +403,6 @@ export default {
     let lastHistoryBeforeTimestamp = null
     let lastHistoryLoadAt = 0
     let suppressHistoryRangeUntil = 0
-    const chartInitialized = ref(false)
-
     const chartRef = shallowRef(null)
     const chartTheme = ref(props.theme || 'light')
     const supportedCandleTypes = new Set([
@@ -343,9 +411,34 @@ export default {
       'candle_up_stroke',
       'candle_down_stroke',
       'ohlc',
-      'area'
+      'area',
+      'line',
+      'hlc_area',
+      'heikin_ashi',
+      'renko',
+      'range'
     ])
-    const normalizedCandleType = () => supportedCandleTypes.has(props.candleType) ? props.candleType : 'candle_solid'
+    const normalizedCandleType = () => {
+      if (!supportedCandleTypes.has(props.candleType)) return 'candle_solid'
+      if (['line', 'hlc_area'].includes(props.candleType)) return 'area'
+      if (['heikin_ashi', 'renko', 'range'].includes(props.candleType)) return 'candle_solid'
+      return props.candleType
+    }
+    const usesDerivedPriceBars = () => ['heikin_ashi', 'hlc_area', 'renko', 'range'].includes(props.candleType)
+    const chartDisplayData = (rows = klineData.value) => {
+      const sourceRows = Array.isArray(rows) ? rows : []
+      if (props.candleType === 'heikin_ashi') return buildHeikinAshiRows(sourceRows)
+      if (props.candleType === 'hlc_area') return buildHlcAreaRows(sourceRows)
+      if (props.candleType === 'renko') {
+        const bricks = buildRenkoBricks(sourceRows, { atrLength: 14 })
+        return bricks.length ? bricks : sourceRows.slice(-1)
+      }
+      if (props.candleType === 'range') {
+        const bars = buildRangeBars(sourceRows, { atrLength: 14 })
+        return bars.length ? bars : sourceRows.slice(-1)
+      }
+      return sourceRows
+    }
     let chartResizeObserver = null
     let chartResizeRafId = null
     let volEnsureRafId = null
@@ -353,10 +446,13 @@ export default {
     let volPaneId = null
     const volumeVisible = ref(true)
     const VOL_PANE_OPTIONS = { height: 112, minHeight: 64, dragEnabled: true }
+    const canLayoutChart = () => {
+      const container = chartContainerRef.value
+      return Boolean(container && container.isConnected && container.clientWidth > 0 && container.clientHeight > 0)
+    }
     const syncVolumePaneLayout = () => {
-      if (!chartRef.value) return
-      if (!volumeVisible.value) return
-      if (!volPaneEnsured && typeof chartRef.value.createIndicator === 'function') {
+      if (!chartRef.value || !canLayoutChart()) return
+      if (volumeVisible.value && !volPaneEnsured && typeof chartRef.value.createIndicator === 'function') {
         try {
           volPaneId = chartRef.value.createIndicator('VOL', false, VOL_PANE_OPTIONS) || null
         } catch (e) {
@@ -398,10 +494,12 @@ export default {
       }
     }
 
+    const chartContainerRef = ref(null)
     const wmCanvasRef = ref(null)
     const chartRootEl = ref(null)
     let _wmTimer = null
     let _wmObserver = null
+    let _wmPaintSignature = ''
 
     const realtimeTimer = ref(null)
     const realtimeInterval = ref(5000)
@@ -436,7 +534,7 @@ export default {
     const clampNumber = (value, min, max) => Math.max(min, Math.min(max, value))
 
     const estimateVisibleBarCount = () => {
-      const container = document.getElementById('kline-chart-container')
+      const container = chartContainerRef.value
       const width = container && container.clientWidth ? container.clientWidth : (window.innerWidth || 1280)
       return clampNumber(Math.ceil(width / 8), 120, 260)
     }
@@ -463,16 +561,56 @@ export default {
 
     const indicatorsUpdating = ref(false)
     const indicatorsUpdateQueued = ref(false)
-    const lastRealtimeIndicatorBarTs = ref(null)
+    const lastIndicatorRenderSignature = ref('')
+    const indicatorTables = ref([])
+    const indicatorContextCache = new Map()
     let indicatorRenderSeq = 0
+    let klineCorrectionRevision = 0
 
-    const maybeUpdateIndicators = (force = false) => {
+    const getIndicatorDataSignature = () => {
+      const rows = klineData.value || []
+      const first = rows[0]
+      const last = rows[rows.length - 1]
+      return [
+        klineCorrectionRevision,
+        rows.length,
+        Number(first && first.timestamp) || 0,
+        Number(last && last.timestamp) || 0
+      ].join(':')
+    }
+
+    const getIndicatorConfigSignature = () => JSON.stringify((props.activeIndicators || []).map(indicator => ({
+      id: indicator && indicator.id,
+      instanceId: indicator && indicator.instanceId,
+      name: indicator && indicator.name,
+      type: indicator && indicator.type,
+      visible: indicator && indicator.visible,
+      code: indicator && indicator.code,
+      params: indicator && indicator.params,
+      style: indicator && indicator.style
+    })))
+
+    const getIndicatorRenderSignature = () => `${getIndicatorDataSignature()}|${getIndicatorConfigSignature()}`
+
+    const hasPythonIndicators = () => (props.activeIndicators || []).some(indicator => (
+      indicator && indicator.visible !== false && indicator.type === 'python'
+    ))
+
+    const maybeUpdateIndicators = (options = {}) => {
       if (!chartRef.value || !klineData.value.length) return
-      const latestBar = klineData.value[klineData.value.length - 1]
-      const latestBarTs = Number(latestBar && latestBar.timestamp)
-      if (!force && Number.isFinite(latestBarTs) && lastRealtimeIndicatorBarTs.value === latestBarTs) return
-      lastRealtimeIndicatorBarTs.value = Number.isFinite(latestBarTs) ? latestBarTs : null
-      updateIndicators()
+      const normalizedOptions = typeof options === 'boolean' ? { force: options } : options
+      const force = normalizedOptions.force === true
+      const reason = normalizedOptions.reason || 'manual'
+      const signature = getIndicatorRenderSignature()
+      if (!force && signature === lastIndicatorRenderSignature.value) return
+
+      const chartManagedUpdate = reason === 'realtime' || reason === 'history'
+      if (!force && chartManagedUpdate && lastIndicatorRenderSignature.value && !hasPythonIndicators()) {
+        lastIndicatorRenderSignature.value = signature
+        return
+      }
+
+      updateIndicators({ force, signature }).catch(() => {})
     }
 
     const isCryptoMarket = () => {
@@ -584,7 +722,7 @@ export default {
       const next = Number(nextTimestamp)
       const interval = getTimeframeMs()
       if (!interval || !Number.isFinite(prev) || !Number.isFinite(next) || next <= prev) return false
-      const maxIntervals = isCryptoMarket() ? 3 : 80
+      const maxIntervals = isCryptoMarket() ? 1 : 80
       return (next - prev) > interval * maxIntervals
     }
 
@@ -602,6 +740,9 @@ export default {
     const addedSignalOverlayIds = ref([])
     const addedBacktestOverlayIds = ref([])
     const addedDrawingOverlayIds = ref([])
+    const addedQuickTradeOverlayIds = ref([])
+    let activeIndicatorOverlayGroupId = ''
+    let renderingIndicatorOverlayGroupId = ''
     const activeDrawingTool = ref(null)
     let shiftMeasurePointerDownHandler = null
 
@@ -620,6 +761,105 @@ export default {
       })
     }
 
+    const removeIndicatorOverlayGroup = (groupId) => {
+      const inst = chartRef.value
+      if (!inst || !groupId || typeof inst.removeOverlay !== 'function') return
+      try {
+        inst.removeOverlay({ groupId })
+      } catch (err) {
+      }
+    }
+
+    let quickTradeOverlaySignature = ''
+    let quickTradeOverlayChart = null
+    const clearQuickTradePositionOverlays = () => {
+      quickTradeOverlaySignature = ''
+      quickTradeOverlayChart = null
+      removeSignalOverlayBatch(addedQuickTradeOverlayIds.value)
+      addedQuickTradeOverlayIds.value = []
+    }
+
+    const formatQuickTradePrice = (value) => {
+      const price = Number(value)
+      if (!Number.isFinite(price)) return ''
+      const maximumFractionDigits = price >= 1000 ? 2 : (price >= 1 ? 4 : 8)
+      return price.toLocaleString(undefined, { maximumFractionDigits })
+    }
+
+    const renderQuickTradePositionOverlays = () => {
+      const chart = chartRef.value
+      const rows = Array.isArray(klineData.value) ? klineData.value : []
+      const positions = Array.isArray(props.quickTradePositions) ? props.quickTradePositions : []
+      const signature = JSON.stringify([
+        props.timeframe, rows[0] && rows[0].timestamp, rows[rows.length - 1] && rows[rows.length - 1].timestamp,
+        positions.map(position => position && [
+          position.entryPrice, position.entryTimestamp, position.side, position.costLabel, position.entryLabel
+        ])
+      ])
+      if (quickTradeOverlayChart === chart && quickTradeOverlaySignature === signature) return
+      clearQuickTradePositionOverlays()
+      quickTradeOverlayChart = chart
+      quickTradeOverlaySignature = signature
+      if (!chart || typeof chart.createOverlay !== 'function' || rows.length === 0 || positions.length === 0) return
+
+      const firstTimestamp = Number(rows[0] && rows[0].timestamp)
+      const lastTimestamp = Number(rows[rows.length - 1] && rows[rows.length - 1].timestamp)
+      if (!Number.isFinite(firstTimestamp) || !Number.isFinite(lastTimestamp)) return
+
+      const addOverlay = (config) => {
+        try {
+          const overlayId = chart.createOverlay(config, 'candle_pane')
+          if (overlayId) addedQuickTradeOverlayIds.value.push(overlayId)
+        } catch (_) {}
+      }
+
+      positions.forEach(position => {
+        const entryPrice = Number(position && position.entryPrice)
+        if (!(entryPrice > 0)) return
+        const side = position.side === 'short' ? 'short' : 'long'
+        const markerSide = side === 'short' ? 'sell' : 'buy'
+        const color = side === 'short' ? '#f04438' : '#12b76a'
+        const rawEntryTimestamp = Number(position.entryTimestamp)
+        const hasEntryTimestamp = Number.isFinite(rawEntryTimestamp) && rawEntryTimestamp > 0
+        const entryBarTimestamp = hasEntryTimestamp ? alignKlineTimestampMs(rawEntryTimestamp) : null
+        const lineStartTimestamp = hasEntryTimestamp
+          ? Math.max(firstTimestamp, Math.min(entryBarTimestamp, lastTimestamp))
+          : firstTimestamp
+        const costLabel = String(position.costLabel || '')
+        const costPrice = formatQuickTradePrice(entryPrice)
+
+        addOverlay({
+          name: 'quickTradeCostLine',
+          points: [
+            { timestamp: lineStartTimestamp, value: entryPrice }
+          ],
+          extendData: {
+            label: costLabel,
+            price: costPrice
+          },
+          lock: true
+        })
+
+        if (entryBarTimestamp && entryBarTimestamp >= firstTimestamp && entryBarTimestamp <= lastTimestamp) {
+          addOverlay({
+            name: 'signalTag',
+            points: [
+              { timestamp: entryBarTimestamp, value: entryPrice },
+              { timestamp: entryBarTimestamp, value: entryPrice }
+            ],
+            extendData: {
+              text: position.entryLabel || '',
+              color,
+              side: markerSide,
+              source: 'quick-trade',
+              fontSize: 10
+            },
+            lock: true
+          })
+        }
+      })
+    }
+
     const removeIndicatorBatch = (items) => {
       const inst = chartRef.value
       if (!inst || !Array.isArray(items) || items.length === 0) return
@@ -630,6 +870,9 @@ export default {
           if (!name) return
           if (paneId) {
             inst.removeIndicator(paneId, name)
+            if (paneId !== 'candle_pane') {
+              inst.removeIndicator(paneId)
+            }
           } else {
             inst.removeIndicator('candle_pane', name)
             inst.removeIndicator(name)
@@ -637,6 +880,22 @@ export default {
         } catch (err) {
         }
       })
+    }
+
+    const removeOrphanedMainPaneIndicators = () => {
+      const inst = chartRef.value
+      if (!inst || typeof inst.getIndicatorByPaneId !== 'function') return
+      try {
+        const indicators = inst.getIndicatorByPaneId('candle_pane')
+        if (!(indicators instanceof Map)) return
+        indicators.forEach((indicator, key) => {
+          const name = String(indicator?.name || key || '')
+          if (name.startsWith('QD_MAIN_OVERLAY_')) {
+            inst.removeIndicator('candle_pane', name)
+          }
+        })
+      } catch (err) {
+      }
     }
 
     const { proxy } = getCurrentInstance()
@@ -1340,6 +1599,67 @@ export default {
       }
     }
 
+    const emptyIndicatorRuntimeContext = () => ({
+      version: 1,
+      market: props.market || '',
+      symbol: props.symbol || '',
+      timeframe: props.timeframe || '',
+      exchange_id: props.exchangeId || '',
+      market_type: props.marketType || '',
+      instrument_id: props.instrumentId || '',
+      requests: [],
+      series: {}
+    })
+
+    const loadIndicatorRuntimeContext = async (code, rawData, indicatorParams = {}) => {
+      const payload = buildIndicatorContextRequest({
+        code,
+        market: props.market,
+        symbol: props.symbol,
+        timeframe: props.timeframe,
+        exchangeId: props.exchangeId,
+        marketType: props.marketType,
+        instrumentId: props.instrumentId,
+        baseCount: rawData.length,
+        indicatorParams
+      })
+      if (!payload.requests.length) return emptyIndicatorRuntimeContext()
+
+      const firstTime = rawData[0]?.time || 0
+      const lastTime = rawData[rawData.length - 1]?.time || 0
+      const cacheKey = JSON.stringify([
+        payload.market,
+        payload.symbol,
+        payload.timeframe,
+        payload.exchange_id,
+        payload.market_type,
+        payload.instrument_id,
+        payload.base_count,
+        klineCorrectionRevision,
+        firstTime,
+        lastTime,
+        payload.requests
+      ])
+      if (indicatorContextCache.has(cacheKey)) {
+        return indicatorContextCache.get(cacheKey)
+      }
+
+      const response = await request({
+        url: '/api/indicator/multi-kline',
+        method: 'post',
+        data: payload,
+        timeout: 60000
+      })
+      if (!response || response.code !== 1 || !response.data) {
+        throw new Error(response?.msg || proxy.$t('dashboard.indicator.error.loadDataFailed'))
+      }
+      indicatorContextCache.set(cacheKey, response.data)
+      while (indicatorContextCache.size > 12) {
+        indicatorContextCache.delete(indicatorContextCache.keys().next().value)
+      }
+      return response.data
+    }
+
     const executePythonStrategy = async (userCode, klineData, params = {}, indicatorInfo = {}) => {
       try {
         await ensurePyodideReady()
@@ -1363,10 +1683,12 @@ export default {
           }
         })
 
+        const contextData = await loadIndicatorRuntimeContext(finalCode, rawData, params)
         const resultJson = await pyodideRunStrategy({
           userCode: finalCode,
           rawData,
-          params: params || {}
+          params: params || {},
+          contextData
         })
 
         if (!resultJson || typeof resultJson !== 'string') {
@@ -1443,9 +1765,14 @@ const resolveLayerColor = (color, fallback, alpha) => {
   return withAlpha(fallback, alpha)
 }
 
-const measureLayerText = (text, fontSize = 10, min = 40, max = 140) => {
-  const raw = String(text || '')
-  const width = raw.split('').reduce((acc, char) => acc + (char.charCodeAt(0) > 255 ? fontSize : fontSize * 0.58), 0)
+const indicatorLayerFontFamily = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+
+const measureLayerText = (text, fontSize = 11, min = 40, max = 220) => {
+  const lines = String(text || '').split(/\r?\n/)
+  const width = lines.reduce((widest, line) => {
+    const lineWidth = line.split('').reduce((acc, char) => acc + (char.charCodeAt(0) > 255 ? fontSize : fontSize * 0.58), 0)
+    return Math.max(widest, lineWidth)
+  }, 0)
   return Math.max(min, Math.min(max, width + 18))
 }
 
@@ -1586,6 +1913,7 @@ const parseSignalValue = (value) => {
 
 const signalRenderMode = (signal, activeCount, dataLength) => {
   const rawMode = String(signal?.renderMode || signal?.mode || '').toLowerCase()
+  if (['none', 'hidden', 'off'].includes(rawMode)) return 'hidden'
   if (['event', 'events'].includes(rawMode)) return 'events'
   if (['point', 'points', 'marker', 'markers', 'raw'].includes(rawMode)) return 'points'
   if (['state', 'continuous', 'condition'].includes(rawMode)) return 'edge'
@@ -1606,12 +1934,14 @@ const shouldRenderSignalEntry = (entries, index, mode) => {
 }
 
 const normalizeIndicatorRenderResult = (rawResult = {}, internalData = []) => {
-  const result = rawResult && typeof rawResult === 'object' ? rawResult : {}
+  const result = normalizeIndicatorOutput(rawResult, internalData)
   const renderResult = {
+    version: result.version,
     name: result.name ? String(result.name) : '',
     description: result.description ? String(result.description) : '',
-    plots: Array.isArray(result.plots) ? result.plots : [],
-    layers: Array.isArray(result.layers) ? result.layers : [],
+    plots: result.plots,
+    layers: result.layers,
+    tables: result.tables,
     calculatedVars: result.calculatedVars && typeof result.calculatedVars === 'object'
       ? result.calculatedVars
       : {},
@@ -1636,6 +1966,7 @@ const normalizeIndicatorRenderResult = (rawResult = {}, internalData = []) => {
     const entries = Array.from({ length: dataLength }, (_, i) => parseSignalValue(signal.data[i]))
     const activeCount = entries.reduce((count, entry) => count + (entry.active ? 1 : 0), 0)
     const mode = signalRenderMode(signal, activeCount, dataLength)
+    if (mode === 'hidden') continue
 
     for (let i = 0; i < dataLength; i++) {
       if (!shouldRenderSignalEntry(entries, i, mode)) continue
@@ -1664,6 +1995,7 @@ const normalizeIndicatorRenderResult = (rawResult = {}, internalData = []) => {
       seenSignalKeys.add(key)
 
       renderResult.signalPoints.push({
+        dataIndex: i,
         timestamp,
         price,
         anchorPrice,
@@ -1679,6 +2011,7 @@ const normalizeIndicatorRenderResult = (rawResult = {}, internalData = []) => {
   if (renderResult.signalPoints.length > MAX_RENDERED_SIGNAL_POINTS) {
     renderResult.signalPoints = renderResult.signalPoints.slice(-MAX_RENDERED_SIGNAL_POINTS)
   }
+  renderResult.signalPoints = assignIndicatorSignalLanes(renderResult.signalPoints)
 
   return renderResult
 }
@@ -1694,7 +2027,7 @@ registerOverlay({
 
       checkEventOn: () => false,
 
-      createPointFigures: ({ coordinates, overlay }) => {
+      createPointFigures: ({ coordinates, overlay, bounding }) => {
         const { text } = overlay.extendData || {}
         const color = overlay.extendData?.color || '#555555'
         // `markerStyle === 'dashed'` is used by the indicator IDE to render a
@@ -1709,6 +2042,7 @@ registerOverlay({
         if (!coordinates[0]) return []
         const x = coordinates[0].x
         const signalY = coordinates[0].y
+        if (Number.isFinite(bounding?.width) && (x < 0 || x > bounding.width)) return []
 
         const anchorY = coordinates[1] ? coordinates[1].y : signalY
 
@@ -1788,7 +2122,15 @@ registerOverlay({
           ]
         }
 
-        const boxY = isBuy ? signalY : (signalY - boxHeight)
+        const lane = Math.max(0, Math.min(7, Number(overlay.extendData?.lane) || 0))
+        const laneShift = lane * (boxHeight + 48)
+        const rawBoxY = isBuy ? signalY + laneShift : (signalY - boxHeight - laneShift)
+        const maxBoxY = Number.isFinite(bounding?.height) ? Math.max(4, bounding.height - boxHeight - 4) : rawBoxY
+        const boxY = Number.isFinite(bounding?.height) ? Math.max(4, Math.min(rawBoxY, maxBoxY)) : rawBoxY
+        const rawBoxX = x - boxWidth / 2
+        const maxBoxX = Number.isFinite(bounding?.width) ? Math.max(4, bounding.width - boxWidth - 4) : rawBoxX
+        const boxX = Number.isFinite(bounding?.width) ? Math.max(4, Math.min(rawBoxX, maxBoxX)) : rawBoxX
+        const textX = boxX + boxWidth / 2
 
         const circleY = anchorY
         const lineStartY = circleY
@@ -1822,7 +2164,7 @@ registerOverlay({
             {
               type: 'rect',
               attrs: {
-                x: x - boxWidth / 2,
+                x: boxX,
                 y: boxY,
                 width: boxWidth,
                 height: boxHeight,
@@ -1840,7 +2182,7 @@ registerOverlay({
             {
               type: 'text',
               attrs: {
-                x: x,
+                x: textX,
                 y: boxY + boxHeight / 2,
                 text: textStr,
                 align: 'center',
@@ -1873,7 +2215,7 @@ registerOverlay({
           {
             type: 'rect',
             attrs: {
-              x: x - boxWidth / 2,
+              x: boxX,
               y: boxY,
               width: boxWidth,
               height: boxHeight,
@@ -1885,13 +2227,13 @@ registerOverlay({
           {
             type: 'text',
             attrs: {
-              x: x,
+              x: textX,
               y: boxY + boxHeight / 2,
               text: textStr,
               align: 'center',
               baseline: 'middle'
             },
-            styles: { color: solidTextColor, size: fontSize, weight: textWeight },
+            styles: { color: solidTextColor, size: fontSize, weight: textWeight, family: indicatorLayerFontFamily },
             ignoreEvent: true
           }
         ]
@@ -1906,11 +2248,13 @@ registerOverlay({
       needDefaultXAxisFigure: false,
       needDefaultYAxisFigure: false,
       checkEventOn: () => false,
-      createPointFigures: ({ coordinates, overlay }) => {
+      createPointFigures: ({ coordinates, overlay, bounding }) => {
         if (!coordinates[0] || !coordinates[1]) return []
         const data = overlay.extendData || {}
         const x1 = Math.min(coordinates[0].x, coordinates[1].x)
-        const x2 = Math.max(coordinates[0].x, coordinates[1].x)
+        const x2 = data.extendRight === true && Number.isFinite(bounding?.width)
+          ? Math.max(x1, bounding.width)
+          : Math.max(coordinates[0].x, coordinates[1].x)
         const y1 = Math.min(coordinates[0].y, coordinates[1].y)
         const y2 = Math.max(coordinates[0].y, coordinates[1].y)
         const isDark = chartTheme.value === 'dark'
@@ -1931,14 +2275,14 @@ registerOverlay({
               style: 'stroke_fill',
               color: fillColor,
               borderColor,
-              borderSize: Number(data.borderSize || 1),
+              borderSize: Number(data.borderSize ?? 1),
               borderDashedValue: data.dashed === false ? [] : [5, 4]
             },
             ignoreEvent: true
           }
         ]
         if (text) {
-          const fontSize = Number(data.fontSize || 10)
+          const fontSize = normalizeIndicatorLabelFontSize(data.fontSize)
           const labelWidth = measureLayerText(text, fontSize, 48, 150)
           const labelHeight = Math.max(17, fontSize + 8)
           const labelX = x1 + 8
@@ -1958,9 +2302,10 @@ registerOverlay({
             type: 'text',
             attrs: { x: labelX + 9, y: labelY + labelHeight / 2, text, align: 'left', baseline: 'middle' },
             styles: {
-              color: data.textColor || color,
+              color: resolveIndicatorLabelTextColor(data.textColor || color, isDark),
               size: fontSize,
               weight: '700',
+              family: indicatorLayerFontFamily,
               backgroundColor: 'transparent'
             },
             ignoreEvent: true
@@ -1978,16 +2323,31 @@ registerOverlay({
       needDefaultXAxisFigure: false,
       needDefaultYAxisFigure: false,
       checkEventOn: () => false,
-      createPointFigures: ({ coordinates, overlay }) => {
+      createPointFigures: ({ coordinates, overlay, bounding }) => {
         if (!coordinates[0] || !coordinates[1]) return []
         const data = overlay.extendData || {}
+        const isDark = chartTheme.value === 'dark'
         const color = data.color || 'var(--primary-color, #1890ff)'
+        const lineStart = { x: coordinates[0].x, y: coordinates[0].y }
+        let lineEnd = { x: coordinates[1].x, y: coordinates[1].y }
+        if (
+          data.extendRight === true &&
+          Number.isFinite(bounding?.width) &&
+          coordinates[1].x !== coordinates[0].x &&
+          bounding.width > coordinates[1].x
+        ) {
+          const yPerPixel = (coordinates[1].y - coordinates[0].y) / (coordinates[1].x - coordinates[0].x)
+          lineEnd = {
+            x: bounding.width,
+            y: coordinates[1].y + yPerPixel * (bounding.width - coordinates[1].x)
+          }
+        }
         const figures = [
           {
             type: 'line',
-            attrs: { coordinates: [{ x: coordinates[0].x, y: coordinates[0].y }, { x: coordinates[1].x, y: coordinates[1].y }] },
+            attrs: { coordinates: [lineStart, lineEnd] },
             styles: {
-              style: 'stroke',
+              style: data.dashed ? 'dashed' : 'solid',
               color,
               size: Number(data.lineWidth || 1),
               dashedValue: data.dashed ? [5, 5] : []
@@ -1996,13 +2356,23 @@ registerOverlay({
           }
         ]
         if (data.text) {
+          const fontSize = normalizeIndicatorLabelFontSize(data.fontSize)
+          const centered = data.textPosition === 'center'
+          let textX = centered ? (coordinates[0].x + coordinates[1].x) / 2 : coordinates[1].x + 6
+          if (!centered && data.keepTextVisible === true && Number.isFinite(bounding?.width)) {
+            const width = measureLayerText(data.text, fontSize)
+            textX = Math.max(4, Math.min(textX, bounding.width - width - 4))
+          }
+          const textY = centered ? (coordinates[0].y + coordinates[1].y) / 2 : coordinates[1].y
+          const offset = Number(data.textOffsetY)
           figures.push({
             type: 'text',
-            attrs: { x: coordinates[1].x + 6, y: coordinates[1].y, text: String(data.text), align: 'left', baseline: 'middle' },
+            attrs: { x: textX, y: textY + (Number.isFinite(offset) ? offset : 0), text: String(data.text), align: centered ? 'center' : 'left', baseline: 'middle' },
             styles: {
-              color: data.textColor || color,
-              size: Number(data.fontSize || 10),
-              weight: '600',
+              color: resolveIndicatorLabelTextColor(data.textColor || color, isDark),
+              size: fontSize,
+              weight: data.fontWeight || '600',
+              family: indicatorLayerFontFamily,
               backgroundColor: 'transparent'
             },
             ignoreEvent: true
@@ -2020,7 +2390,7 @@ registerOverlay({
       needDefaultXAxisFigure: false,
       needDefaultYAxisFigure: false,
       checkEventOn: () => false,
-      createPointFigures: ({ coordinates, overlay }) => {
+      createPointFigures: ({ coordinates, overlay, bounding }) => {
         if (!coordinates[0]) return []
         const data = overlay.extendData || {}
         const text = String(data.text || '')
@@ -2028,15 +2398,25 @@ registerOverlay({
         const isDark = chartTheme.value === 'dark'
         const lowerText = text.toLowerCase()
         const color = data.color || (lowerText.includes('bull') ? '#12b76a' : (lowerText.includes('bear') ? '#f04438' : '#1677ff'))
-        const isAbove = data.side === 'above' || data.side === 'sell'
-        const fontSize = Number(data.fontSize || 10)
-        const width = measureLayerText(text, fontSize, 38, 132)
-        const height = fontSize + 9
+        const horizontalAnchor = normalizeIndicatorLabelAnchor(data.side)
+        const anchor = normalizeIndicatorLabelAnchor(data.anchor || data.side)
+        const fontSize = normalizeIndicatorLabelFontSize(data.fontSize)
+        const lines = text.split(/\r?\n/)
+        const lineHeight = Math.ceil(fontSize * 1.35)
+        const width = measureLayerText(text, fontSize, 48, 240)
+        const height = lines.length * lineHeight + 8
         const x = coordinates[0].x
-        const anchorRight = data.side === 'right' || lowerText.startsWith('regime')
-        const rectX = anchorRight ? x + 8 : x - width / 2
-        const y = coordinates[0].y + (isAbove ? -height - 7 : 7)
-        return [
+        const anchorRight = horizontalAnchor === 'right' || lowerText.startsWith('regime')
+        const rawRectX = anchorRight ? x + 8 : x - width / 2
+        const maxX = Number.isFinite(bounding?.width) ? Math.max(4, bounding.width - width - 4) : rawRectX
+        const rectX = Number.isFinite(bounding?.width) ? Math.max(4, Math.min(rawRectX, maxX)) : rawRectX
+        const baseY = anchor === 'above' ? -height - 7 : (anchor === 'center' ? -height / 2 : 7)
+        const offsetY = Number(data.labelOffsetY)
+        const rawY = coordinates[0].y + baseY + (Number.isFinite(offsetY) ? offsetY : 0)
+        const maxY = Number.isFinite(bounding?.height) ? Math.max(4, bounding.height - height - 4) : rawY
+        const y = Number.isFinite(bounding?.height) ? Math.max(4, Math.min(rawY, maxY)) : rawY
+        const textColor = resolveIndicatorLabelTextColor(data.textColor, isDark)
+        const figures = [
           {
             type: 'rect',
             attrs: { x: rectX, y, width, height, r: 5 },
@@ -2050,12 +2430,113 @@ registerOverlay({
             },
             ignoreEvent: true
           },
+          ...lines.map((line, index) => ({
+            type: 'text',
+            attrs: {
+              x: rectX + width / 2,
+              y: y + 4 + lineHeight * index + lineHeight / 2,
+              text: line,
+              align: 'center',
+              baseline: 'middle'
+            },
+            styles: {
+              color: textColor,
+              size: fontSize,
+              weight: '700',
+              family: indicatorLayerFontFamily,
+              backgroundColor: 'transparent'
+            },
+            ignoreEvent: true
+          }))
+        ]
+        return figures
+      }
+    })
+
+    registerOverlay({
+      name: 'quickTradeCostLine',
+      totalStep: 1,
+      lock: true,
+      needDefaultPointFigure: false,
+      needDefaultXAxisFigure: false,
+      needDefaultYAxisFigure: false,
+      checkEventOn: () => false,
+      createPointFigures: ({ coordinates, overlay, bounding }) => {
+        if (!coordinates[0] || !Number.isFinite(bounding?.width)) return []
+        const isDark = chartTheme.value === 'dark'
+        const color = isDark ? '#d8ad5c' : '#a66b16'
+        const lineColor = withAlpha(color, isDark ? 0.76 : 0.68)
+        const startX = Math.max(0, coordinates[0].x)
+        const endX = Math.max(startX, bounding.width)
+        const y = coordinates[0].y
+        return {
+          type: 'line',
+          attrs: { coordinates: [{ x: startX, y }, { x: endX, y }] },
+          styles: {
+            style: 'stroke',
+            color: lineColor,
+            size: 1,
+            dashedValue: [7, 5]
+          },
+          ignoreEvent: true
+        }
+      },
+      createYAxisFigures: ({ coordinates, overlay, bounding }) => {
+        if (!coordinates[0] || !Number.isFinite(bounding?.width) || !Number.isFinite(bounding?.height)) return []
+        const data = overlay.extendData || {}
+        const label = String(data.label || '')
+        const price = String(data.price || '')
+        if (!label && !price) return []
+
+        const isDark = chartTheme.value === 'dark'
+        const color = isDark ? '#d8ad5c' : '#a66b16'
+        const tagHeight = 38
+        const tagWidth = Math.max(1, bounding.width - 2)
+        const tagX = 1
+        const tagY = Math.max(2, Math.min(coordinates[0].y - tagHeight / 2, bounding.height - tagHeight - 2))
+        const centerX = tagX + tagWidth / 2
+
+        return [
+          {
+            type: 'rect',
+            attrs: { x: tagX, y: tagY, width: tagWidth, height: tagHeight, r: 4 },
+            styles: {
+              style: 'stroke_fill',
+              color: isDark ? 'rgba(54, 43, 22, 0.98)' : 'rgba(166, 107, 22, 0.96)',
+              borderColor: withAlpha(color, isDark ? 0.72 : 0.62),
+              borderSize: 1
+            },
+            ignoreEvent: true
+          },
           {
             type: 'text',
-            attrs: { x: rectX + width / 2, y: y + height / 2, text, align: 'center', baseline: 'middle' },
+            attrs: {
+              x: centerX,
+              y: tagY + 11,
+              text: label,
+              align: 'center',
+              baseline: 'middle'
+            },
             styles: {
-              color: data.textColor || color,
-              size: fontSize,
+              color: isDark ? 'rgba(244, 225, 184, 0.82)' : 'rgba(255, 255, 255, 0.82)',
+              size: 9,
+              weight: '500',
+              backgroundColor: 'transparent'
+            },
+            ignoreEvent: true
+          },
+          {
+            type: 'text',
+            attrs: {
+              x: centerX,
+              y: tagY + 27,
+              text: price,
+              align: 'center',
+              baseline: 'middle'
+            },
+            styles: {
+              color: isDark ? '#fff4d6' : '#ffffff',
+              size: 11,
               weight: '700',
               backgroundColor: 'transparent'
             },
@@ -2154,7 +2635,7 @@ registerOverlay({
       let metaText = ''
       if (barCount > 0) {
         metaText = `${barCount}${proxy.$t('dashboard.indicator.drawing.measureBarUnit')}`
-        if (timeSpan) metaText += ` 鐠?${timeSpan}`
+        if (timeSpan) metaText += ` · ${timeSpan}`
       } else if (timeSpan) {
         metaText = timeSpan
       }
@@ -2397,13 +2878,41 @@ registerOverlay({
       return [q(b.open), q(b.high), q(b.low), q(b.close), q(b.volume)].join('|')
     }
 
+    let pendingViewportRestore = null
+
+    const replaceChartData = (rows, options = {}) => {
+      const chart = chartRef.value
+      if (!chart || typeof chart.applyNewData !== 'function') return
+      const viewport = options.preserveViewport
+        ? (options.viewport || pendingViewportRestore || captureChartViewport(chart))
+        : null
+      if (viewport && !viewport.followingLatest) pendingViewportRestore = viewport
+
+      const afterApply = () => {
+        if (chartRef.value === chart && viewport && !viewport.followingLatest) {
+          restoreChartViewport(chart, viewport)
+        }
+        if (pendingViewportRestore === viewport) pendingViewportRestore = null
+        if (typeof options.onComplete === 'function') options.onComplete()
+      }
+
+      chart.applyNewData(rows, options.moreData, afterApply)
+    }
+
     const flushRealtimeChartBar = (bar) => {
-      if (!chartRef.value || typeof chartRef.value.updateData !== 'function') return
+      if (!chartRef.value) return
+      if (usesDerivedPriceBars()) {
+        try {
+          replaceChartData(chartDisplayData(), { preserveViewport: true })
+        } catch (_) {}
+        return
+      }
+      if (typeof chartRef.value.updateData !== 'function') return
       try {
         chartRef.value.updateData(bar)
       } catch (e) {
         try {
-          chartRef.value.applyNewData(klineData.value)
+          replaceChartData(chartDisplayData(), { preserveViewport: true })
         } catch (_) {}
       }
     }
@@ -2420,6 +2929,12 @@ registerOverlay({
 
     const appendRealtimeBarsToChart = (bars) => {
       if (!chartRef.value || !Array.isArray(bars) || bars.length === 0) return
+      if (usesDerivedPriceBars()) {
+        try {
+          replaceChartData(chartDisplayData(), { preserveViewport: true })
+        } catch (_) {}
+        return
+      }
       if (typeof chartRef.value.updateData === 'function') {
         bars.forEach(bar => {
           chartRef.value.updateData({
@@ -2434,7 +2949,7 @@ registerOverlay({
         return
       }
       try {
-        chartRef.value.applyNewData(klineData.value)
+        replaceChartData(chartDisplayData(), { preserveViewport: true })
       } catch (_) {}
     }
 
@@ -2543,7 +3058,19 @@ registerOverlay({
       ])
       if (loading.value && contextKey === activeLoadContextKey) return
       const generation = ++loadGeneration
+      realtimeFetchInFlight.value = false
       activeLoadContextKey = contextKey
+
+      indicatorRenderSeq += 1
+      lastIndicatorRenderSignature.value = ''
+      removeSignalOverlayBatch(addedSignalOverlayIds.value)
+      removeIndicatorOverlayGroup(activeIndicatorOverlayGroupId)
+      removeIndicatorBatch(addedIndicatorIds.value)
+      removeOrphanedMainPaneIndicators()
+      addedSignalOverlayIds.value = []
+      addedIndicatorIds.value = []
+      activeIndicatorOverlayGroupId = ''
+      indicatorTables.value = []
 
       stopRealtime()
       clearBacktestOverlays()
@@ -2615,11 +3142,11 @@ registerOverlay({
             )
 
             if (validData.length > 0 && chartRef.value) {
-              chartRef.value.applyNewData(validData)
+              chartRef.value.applyNewData(chartDisplayData(validData))
 
               setTimeout(() => {
                 if (chartRef.value) {
-                  maybeUpdateIndicators(true)
+                  maybeUpdateIndicators({ force: true, reason: 'load' })
                 }
               }, 100)
             }
@@ -2631,7 +3158,7 @@ registerOverlay({
         })
       } catch (err) {
         if (generation !== loadGeneration) return
-        error.value = proxy.$t('dashboard.indicator.error.loadDataFailed') + ': ' + (err.message || proxy.$t('dashboard.indicator.error.loadDataFailedDesc'))
+        error.value = proxy.$t('dashboard.indicator.error.loadDataFailed') + ': ' + (err.message ? proxy.$t(err.message) : proxy.$t('dashboard.indicator.error.loadDataFailedDesc'))
         klineData.value = []
         if (chartRef.value) {
           try {
@@ -2722,60 +3249,24 @@ registerOverlay({
               return
             }
 
-            let savedVisibleRange = null
-            try {
-              if (chartRef.value && typeof chartRef.value.getVisibleRange === 'function') {
-                savedVisibleRange = chartRef.value.getVisibleRange()
-              }
-            } catch (e) {
-            }
+            const savedViewport = captureChartViewport(chartRef.value)
 
             const mergedHistory = normalizeKlineSequence([...filteredNewData, ...klineData.value])
-            const newDataCount = Math.max(0, mergedHistory.length - klineData.value.length)
             klineData.value = mergedHistory
             suppressHistoryRangeUntil = Date.now() + 1200
 
             nextTick(() => {
               if (chartRef.value) {
-                const restoreDataIndex = savedVisibleRange && typeof savedVisibleRange.from === 'number'
-                  ? Math.max(0, Math.round(savedVisibleRange.from + newDataCount))
-                  : null
-
-                const afterApply = () => {
-                  if (restoreDataIndex !== null) {
-                    requestAnimationFrame(() => {
-                      suppressHistoryRangeUntil = Date.now() + 900
-                      try {
-                        if (chartRef.value && typeof chartRef.value.scrollToDataIndex === 'function') {
-                          chartRef.value.scrollToDataIndex(restoreDataIndex, 0)
-                        }
-                      } catch (e) {
-                      }
-                    })
-                  }
-                  updateIndicators()
-                }
-
+                suppressHistoryRangeUntil = Date.now() + 1200
                 try {
-                  chartRef.value.applyNewData(klineData.value, hasMoreHistory.value, afterApply)
+                  replaceChartData(chartDisplayData(), {
+                    preserveViewport: true,
+                    viewport: savedViewport,
+                    moreData: hasMoreHistory.value,
+                    onComplete: () => maybeUpdateIndicators({ reason: 'history' })
+                  })
                 } catch (e) {
-                  try {
-                    chartRef.value.applyNewData(klineData.value)
-                    afterApply()
-                  } catch (e2) {
-                    updateIndicators()
-                  }
-                }
-
-                if (restoreDataIndex !== null && typeof chartRef.value.scrollToDataIndex !== 'function') {
-                  setTimeout(() => {
-                    try {
-                      if (chartRef.value) {
-                        suppressHistoryRangeUntil = Date.now() + 500
-                      }
-                    } catch (e) {
-                    }
-                  }, 50)
+                  maybeUpdateIndicators({ reason: 'history' })
                 }
               }
             })
@@ -2837,12 +3328,16 @@ registerOverlay({
             return
           }
 
+          const savedViewport = captureChartViewport(chartRef.value)
           klineData.value = normalizeKlineSequence([...filteredNewData, ...klineData.value])
 
           nextTick(() => {
             if (chartRef.value) {
-              chartRef.value.applyNewData(klineData.value)
-              updateIndicators()
+              replaceChartData(chartDisplayData(), {
+                preserveViewport: true,
+                viewport: savedViewport,
+                onComplete: updateIndicators
+              })
             }
           })
         }
@@ -2861,6 +3356,9 @@ registerOverlay({
         return
       }
       realtimeFetchInFlight.value = true
+      const requestGeneration = loadGeneration
+      const requestLast = klineData.value[klineData.value.length - 1]
+      const requestLastKey = klineBarSnapshotKey(requestLast)
 
       try {
         const response = await request({
@@ -2869,6 +3367,7 @@ registerOverlay({
           params: marketRequestParams({ limit: 3 }),
           timeout: 12000
         })
+        if (requestGeneration !== loadGeneration) return
 
         if (response.code === 1 && response.data && Array.isArray(response.data) && response.data.length > 0) {
           const newData = formatKlineData(response.data)
@@ -2885,27 +3384,51 @@ registerOverlay({
             }
 
             const existingTimestamps = new Set(existingData.map(item => item.timestamp))
-            const mergedData = normalizeKlineSequence([...existingData, ...newData])
+            // REST repairs closed candles; a newer live tick owns the current candle.
+            const liveTailChanged = existingLast.timestamp !== requestLast.timestamp || klineBarSnapshotKey(existingLast) !== requestLastKey
+            const corrections = new Map(newData
+              .filter(item => !(liveTailChanged && item.timestamp === existingLast.timestamp))
+              .map(item => [item.timestamp, item]))
+            const mergedData = normalizeKlineSequence([
+              ...existingData.filter(item => !corrections.has(item.timestamp)),
+              ...corrections.values()
+            ])
             const mergedLast = mergedData[mergedData.length - 1]
             const hasAppendedBars = mergedData.some(item => !existingTimestamps.has(item.timestamp))
+            const existingByTime = new Map(existingData.map(item => [item.timestamp, item]))
+            const historyChanged = (hasAppendedBars && (pendingWsBar != null || realtimeChartRafId != null)) || mergedData.some(item => item.timestamp < mergedLast.timestamp && (
+              !existingTimestamps.has(item.timestamp) ||
+              klineBarSnapshotKey(item) !== klineBarSnapshotKey(existingByTime.get(item.timestamp))
+            ))
             const lastChanged = mergedLast && (
               mergedLast.timestamp !== existingLast.timestamp ||
               klineBarSnapshotKey(mergedLast) !== klineBarSnapshotKey(existingLast)
             )
 
-            if (!hasAppendedBars && !lastChanged && lastNew.timestamp <= existingLast.timestamp) {
+            if (!historyChanged && !hasAppendedBars && !lastChanged && lastNew.timestamp <= existingLast.timestamp) {
               return
             }
 
-            klineData.value = mergedData.length > 500 ? mergedData.slice(-500) : mergedData
+            if (realtimeChartRafId != null) cancelAnimationFrame(realtimeChartRafId)
+            if (wsTickRafId != null) cancelAnimationFrame(wsTickRafId)
+            realtimeChartRafId = null
+            wsTickRafId = null
+            pendingWsBar = null
+            klineData.value = mergedData
 
             const internalData = convertToInternalFormat(klineData.value)
             updatePricePanel(internalData, { force: hasAppendedBars })
 
-            if (hasAppendedBars) {
+            if (historyChanged) {
+              klineCorrectionRevision += 1
+              replaceChartData(chartDisplayData(), {
+                preserveViewport: true,
+                onComplete: () => maybeUpdateIndicators({ force: true, reason: 'correction' })
+              })
+            } else if (hasAppendedBars) {
               const appendBars = mergedData.filter(item => !existingTimestamps.has(item.timestamp))
               appendRealtimeBarsToChart(appendBars)
-              maybeUpdateIndicators(true)
+              maybeUpdateIndicators({ reason: 'realtime' })
             } else if (mergedLast && mergedLast.timestamp === existingLast.timestamp) {
               const bar = {
                 timestamp: mergedLast.timestamp,
@@ -2919,23 +3442,24 @@ registerOverlay({
                 scheduleRealtimeChartBarUpdate(bar)
               } else if (chartRef.value) {
                 try {
-                  chartRef.value.applyNewData(klineData.value)
+                  replaceChartData(chartDisplayData(), { preserveViewport: true })
                 } catch (_) {}
               }
-              maybeUpdateIndicators(false)
+              maybeUpdateIndicators({ reason: 'realtime' })
             }
           }
         }
       } catch (err) {
+        // Keep current candles; the next poll or bar boundary retries.
       } finally {
-        realtimeFetchInFlight.value = false
+        if (requestGeneration === loadGeneration) realtimeFetchInFlight.value = false
       }
     }
 
     const runRestRealtimeUpdate = () => {
       if (typeof document !== 'undefined' && document.hidden) return
       if (!loading.value && props.symbol && klineData.value && klineData.value.length > 0) {
-        updateKlineRealtime()
+        updateKlineRealtime().catch(() => {})
       }
     }
 
@@ -2999,7 +3523,7 @@ registerOverlay({
       const bar = pendingWsBar
       if (!bar || !chartRef.value) return
       pendingWsBar = null
-      scheduleRealtimeChartBarUpdate(bar)
+      flushRealtimeChartBar(bar)
     }
 
     const handleWsTick = (bar) => {
@@ -3037,7 +3561,6 @@ registerOverlay({
         }
 
         arr[arr.length - 1] = merged
-        klineData.value = arr.slice()
 
         updatePricePanelFromLastBars(arr)
 
@@ -3045,7 +3568,7 @@ registerOverlay({
         if (wsTickRafId == null) {
           wsTickRafId = requestAnimationFrame(flushWsTick)
         }
-        maybeUpdateIndicators(false)
+        maybeUpdateIndicators({ reason: 'realtime' })
       } else if (normalizedBar.timestamp > lastBar.timestamp) {
         if (isRealtimeAppendGapSuspicious(lastBar.timestamp, normalizedBar.timestamp)) {
           startRestPolling({ kick: true, kickDelay: 0 })
@@ -3054,16 +3577,20 @@ registerOverlay({
         }
 
         stopRestPolling()
+        if (wsTickRafId != null) {
+          cancelAnimationFrame(wsTickRafId)
+          flushWsTick()
+        }
         arr.push(normalizedBar)
         if (arr.length > 500) {
           arr.splice(0, arr.length - 500)
         }
-        klineData.value = arr.slice()
 
         updatePricePanelFromLastBars(arr, true)
 
         appendRealtimeBarsToChart([normalizedBar])
-        maybeUpdateIndicators(true)
+        maybeUpdateIndicators({ reason: 'realtime' })
+        updateKlineRealtime().catch(() => {})
       }
     }
 
@@ -3172,26 +3699,7 @@ registerOverlay({
     }
 
     const initChart = () => {
-      const container = document.getElementById('kline-chart-container')
-      if (!container) return
-
-      if (container.clientWidth === 0 || container.clientHeight === 0) {
-        let retryCount = 0
-        const maxRetries = 10
-        const checkAndInit = () => {
-          const checkContainer = document.getElementById('kline-chart-container')
-          if (checkContainer && checkContainer.clientWidth > 0 && checkContainer.clientHeight > 0) {
-            initChart()
-          } else if (retryCount < maxRetries) {
-            retryCount++
-            setTimeout(checkAndInit, 200)
-          } else {
-            initChart()
-          }
-        }
-        setTimeout(checkAndInit, 200)
-        return
-      }
+      if (!canLayoutChart()) return
 
       if (chartRef.value) {
         try {
@@ -3204,7 +3712,7 @@ registerOverlay({
       volPaneId = null
 
       try {
-        const container = document.getElementById('kline-chart-container')
+        const container = chartContainerRef.value
         if (!container) {
           throw new Error('K-line chart container is missing')
         }
@@ -3230,18 +3738,6 @@ registerOverlay({
 
         if (!chartRef.value) {
           throw new Error('K-line chart initialization failed')
-        }
-
-        if (chartRef.value) {
-          if (typeof chartRef.value.setDrawingBarVisible === 'function') {
-            chartRef.value.setDrawingBarVisible(true)
-          }
-          if (typeof chartRef.value.setDrawingBar === 'function') {
-            chartRef.value.setDrawingBar(true)
-          }
-          if (typeof chartRef.value.enableDrawing === 'function') {
-            chartRef.value.enableDrawing(true)
-          }
         }
 
         if (typeof chartRef.value.setPriceVolumePrecision === 'function') {
@@ -3284,6 +3780,7 @@ registerOverlay({
         if (chartRef.value && typeof chartRef.value.subscribeAction === 'function') {
           chartRef.value.subscribeAction('onDataReady', () => {
             scheduleSyncVolumePaneLayout()
+            renderQuickTradePositionOverlays()
             const rows = typeof chartRef.value.getDataList === 'function' ? chartRef.value.getDataList() : []
             emit('load', { barCount: Array.isArray(rows) ? rows.length : 0 })
           })
@@ -3353,52 +3850,24 @@ registerOverlay({
         }
 
         if (chartRef.value && typeof chartRef.value.subscribeAction === 'function') {
-          let lastVisibleFrom = null
-          let initialRangeProcessed = false
+          chartRef.value.subscribeAction('onScroll', async (event) => {
+            // KLineCharts clamps visibleRange.from at zero, so scroll distance is
+            // the reliable direction signal when the viewport is already at history.
+            if (!event || Number(event.distance) <= 0) return
+            if (Date.now() < suppressHistoryRangeUntil) return
+            if (loadingHistory.value || loadingHistoryPromise || !hasMoreHistory.value) return
+            if (!chartRef.value || typeof chartRef.value.getVisibleRange !== 'function') return
 
-          chartRef.value.subscribeAction('onVisibleRangeChange', async (data) => {
-            if (data && typeof data.from === 'number') {
-              if (Date.now() < suppressHistoryRangeUntil) {
-                lastVisibleFrom = data.from
-                return
-              }
+            const range = chartRef.value.getVisibleRange()
+            if (!range || typeof range.from !== 'number') return
 
-              if (!initialRangeProcessed) {
-                lastVisibleFrom = data.from
-                initialRangeProcessed = true
-                setTimeout(() => {
-                  chartInitialized.value = true
-                }, 1000)
-                return
-              }
+            const visibleBars = Math.max(1, (range.to || 0) - range.from)
+            const leftThreshold = clampNumber(Math.ceil(visibleBars * 0.08), 3, 18)
+            if (range.from > leftThreshold) return
+            if (Date.now() - lastHistoryLoadAt < HISTORY_LOAD_COOLDOWN_MS) return
+            if (!klineData.value.length) return
 
-              if (!chartInitialized.value) {
-                lastVisibleFrom = data.from
-                return
-              }
-
-              if (loadingHistory.value) {
-                lastVisibleFrom = data.from
-                return
-              }
-
-              const visibleBars = Math.max(1, (data.to || 0) - data.from)
-              const leftThreshold = clampNumber(Math.ceil(visibleBars * 0.08), 3, 18)
-              const reachedLeftEdge = data.from <= leftThreshold
-
-              if (reachedLeftEdge && !loadingHistory.value && !loadingHistoryPromise && hasMoreHistory.value && chartInitialized.value) {
-                const isScrollingLeft = lastVisibleFrom !== null && lastVisibleFrom > data.from
-                const canLoadAgain = Date.now() - lastHistoryLoadAt >= HISTORY_LOAD_COOLDOWN_MS
-                if (isScrollingLeft && canLoadAgain) {
-                  if (klineData.value.length > 0) {
-                    const earliestTimestamp = klineData.value[0].timestamp
-                    await loadMoreHistoryDataForScroll(earliestTimestamp)
-                  }
-                }
-              }
-
-              lastVisibleFrom = data.from
-            }
+            await loadMoreHistoryDataForScroll(klineData.value[0].timestamp)
           })
         }
 
@@ -3413,16 +3882,16 @@ registerOverlay({
 
           if (validData.length > 0) {
             try {
-              chartRef.value.applyNewData(validData)
+              chartRef.value.applyNewData(chartDisplayData(validData))
             } catch (e) {
               try {
-                chartRef.value.applyNewData(validData)
+                chartRef.value.applyNewData(chartDisplayData(validData))
               } catch (e2) {
               }
             }
 
             nextTick(() => {
-              maybeUpdateIndicators(true)
+              maybeUpdateIndicators({ force: true, reason: 'init' })
             })
           }
         }
@@ -3434,18 +3903,17 @@ registerOverlay({
     }
 
     const handleResize = () => {
-      if (chartRef.value) {
-        setTimeout(() => {
-          if (chartRef.value) {
-            chartRef.value.resize()
-          }
-        }, 100)
-      } else {
-        const container = document.getElementById('kline-chart-container')
-        if (container && container.clientWidth > 0 && container.clientHeight > 0) {
+      if (chartResizeRafId != null) cancelAnimationFrame(chartResizeRafId)
+      chartResizeRafId = requestAnimationFrame(() => {
+        chartResizeRafId = null
+        if (!canLayoutChart()) return
+        if (chartRef.value) {
+          syncVolumePaneLayout()
+        } else if (props.symbol) {
           initChart()
         }
-      }
+        _ensureWmLayer()
+      })
     }
 
     const updateChartTheme = () => {
@@ -3456,6 +3924,8 @@ registerOverlay({
       const chartFontFamily = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
       const upColor = '#089981'
       const downColor = '#f23645'
+      const lineOnly = props.candleType === 'line'
+      const areaLineColor = isDark ? '#5b8cff' : '#2962ff'
 
       chartRef.value.setStyles({
         grid: {
@@ -3568,7 +4038,17 @@ registerOverlay({
             noChangeWickColor: theme.axisLabelColor
           },
           area: {
-            point: { animation: false, animationDuration: 0 }
+            lineSize: 2,
+            lineColor: areaLineColor,
+            value: 'close',
+            smooth: false,
+            backgroundColor: lineOnly
+              ? 'rgba(41, 98, 255, 0)'
+              : [
+                  { offset: 0, color: isDark ? 'rgba(91, 140, 255, 0.24)' : 'rgba(41, 98, 255, 0.22)' },
+                  { offset: 1, color: 'rgba(41, 98, 255, 0.01)' }
+                ],
+            point: { show: false, animation: false, animationDuration: 0 }
           }
         },
         indicator: {
@@ -3723,8 +4203,11 @@ registerOverlay({
       })
     }
 
-    const CUSTOM_INDICATOR_RENDER_VERSION = 'r14'
+    const CUSTOM_INDICATOR_RENDER_VERSION = 'r19'
     const LAMP_FIGURE_TYPES = ['lamp', 'dot', 'point', 'scatter', 'circle']
+    const CLOUD_FIGURE_TYPES = ['cloud', 'band', 'fill_between', 'fill-between']
+    const CANDLESTICK_FIGURE_TYPES = ['candlestick', 'candle', 'ohlc']
+    const BACKGROUND_FIGURE_TYPES = ['background', 'bgcolor', 'background_color']
 
     const hashCustomIndicatorSignature = (value) => {
       const text = String(value || '')
@@ -3739,6 +4222,9 @@ registerOverlay({
     const normalizeCustomFigureType = (type) => {
       const rawType = String(type || 'line').toLowerCase()
       if (LAMP_FIGURE_TYPES.includes(rawType)) return 'circle'
+      if (CLOUD_FIGURE_TYPES.includes(rawType)) return 'cloud'
+      if (CANDLESTICK_FIGURE_TYPES.includes(rawType)) return 'candlestick'
+      if (BACKGROUND_FIGURE_TYPES.includes(rawType)) return 'background'
       if (['histogram', 'column'].includes(rawType)) return 'bar'
       if (['circle', 'bar', 'line'].includes(rawType)) return rawType
       return 'line'
@@ -3770,6 +4256,10 @@ registerOverlay({
         return Number.isFinite(size) && size > 0 ? size : null
       }
       return null
+    }
+
+    const getCloudPointValue = (point, edge) => {
+      return normalizeIndicatorCloudPointValue(point, edge)
     }
 
     const isTruthyLampValue = (value) => {
@@ -3815,10 +4305,12 @@ registerOverlay({
         }
       })
 
+      const hasTimedSource = sourceIndexByTime.size > 0
+
       return targetRows.map((item, fallbackIndex) => {
         const timeKey = getKLineTimeKey(item)
-        const sourceIndex = timeKey !== null && sourceIndexByTime.has(timeKey)
-          ? sourceIndexByTime.get(timeKey)
+        const sourceIndex = hasTimedSource
+          ? (timeKey !== null && sourceIndexByTime.has(timeKey) ? sourceIndexByTime.get(timeKey) : -1)
           : fallbackIndex
         const dataPoint = {}
         for (const figureKey in plotDataMap) {
@@ -3829,6 +4321,25 @@ registerOverlay({
         }
         return dataPoint
       })
+    }
+
+    const createAlignedPlotCalculator = (sourceData, plotDataMap) => {
+      let cachedSignature = ''
+      let cachedRows = []
+      return (targetData) => {
+        const rows = Array.isArray(targetData) ? targetData : []
+        const signature = [
+          rows.length,
+          getKLineTimeKey(rows[0]),
+          getKLineTimeKey(rows[rows.length - 1])
+        ].join(':')
+        if (signature === cachedSignature) {
+          return cachedRows
+        }
+        cachedSignature = signature
+        cachedRows = buildAlignedPlotRows(sourceData, plotDataMap, rows)
+        return cachedRows
+      }
     }
 
     const extractPlotColorSeries = (data) => {
@@ -3844,19 +4355,7 @@ registerOverlay({
     const isLampType = (type) => LAMP_FIGURE_TYPES.includes(String(type || '').toLowerCase())
 
     const looksLikeLampPlot = (plot) => {
-      if (!plot) return false
-      if (isLampType(plot.type)) return true
-      const name = String(plot.name || plot.title || '').toLowerCase()
-      const lampNamePattern = /(lamp|light|red|green|on|off|bull|bear|signal|state|trend)/
-      if (!lampNamePattern.test(name)) return false
-      const data = Array.isArray(plot.data) ? plot.data : []
-      const sample = data.map(getPlotPointValue).filter(value => value != null).slice(0, 80)
-      if (!sample.length) return true
-      const numericSample = sample.map(Number).filter(Number.isFinite)
-      if (!numericSample.length) return true
-      const uniqueValues = new Set(numericSample.map(value => Number(value.toFixed(6))))
-      const integerish = numericSample.every(value => Math.abs(value - Math.round(value)) < 1e-6)
-      return integerish && uniqueValues.size <= 8
+      return isIndicatorLampPlot(plot)
     }
 
     // Legacy lane parser kept for compatibility reference while v2 handles current lamp belts.
@@ -3942,6 +4441,7 @@ registerOverlay({
       const styleColor = plotColor
       const colorKey = `${figureKey}__color`
       const sizeKey = `${figureKey}__size`
+      const lowerKey = `${figureKey}__lower`
       const resolveRuntimeStyle = (indicatorData = {}) => {
         const runtimeColor = indicatorData[colorKey] || styleColor
         const runtimeSize = toPositiveNumber(indicatorData[sizeKey], pointSize)
@@ -3957,7 +4457,7 @@ registerOverlay({
 
       const figure = {
         key: figureKey,
-        title: options.forceLamp ? '' : (plot.title === false ? '' : (plot.title || plot.name || plotName)),
+        title: resolveIndicatorPlotTitle(plot, plotName, options.forceLamp),
         type: figureType,
         lamp: options.forceLamp
           ? {
@@ -3998,6 +4498,45 @@ registerOverlay({
         }
       }
 
+      if (figureType === 'cloud') {
+        figure.type = 'bar'
+        figure.attrs = ({ coordinate, data, barSpace, yAxis }) => {
+          const currentCoordinate = coordinate?.current || {}
+          const indicatorData = data?.current || {}
+          const upperY = Number(currentCoordinate[figureKey])
+          let lowerY = Number(currentCoordinate[lowerKey])
+          if (!Number.isFinite(lowerY) && typeof yAxis?.convertToPixel === 'function') {
+            lowerY = Number(yAxis.convertToPixel(indicatorData[lowerKey]))
+          }
+          const x = Number(currentCoordinate.x)
+          if (!Number.isFinite(x) || !Number.isFinite(upperY) || !Number.isFinite(lowerY)) {
+            return { x: -9999, y: -9999, width: 0, height: 0 }
+          }
+          const stepWidth = Number(barSpace?.bar ?? barSpace?.gapBar ?? 8)
+          const width = Math.max(1, (Number.isFinite(stepWidth) ? stepWidth : 8) + 1)
+          const y = Math.min(upperY, lowerY)
+          return {
+            x: x - width / 2,
+            y,
+            width,
+            height: Math.max(1, Math.abs(lowerY - upperY) + 0.8)
+          }
+        }
+        figure.styles = (data) => {
+          const indicatorData = data?.current?.indicatorData || data?.current || {}
+          const runtimeColor = indicatorData[colorKey] || styleColor
+          const requestedOpacity = Number(plot.opacity)
+          const opacity = Number.isFinite(requestedOpacity)
+            ? Math.min(0.3, Math.max(0.02, requestedOpacity))
+            : 0.08
+          return {
+            style: 'fill',
+            color: resolveLayerColor(runtimeColor, styleColor, opacity),
+            borderSize: 0
+          }
+        }
+      }
+
       if (figureType === 'circle') {
         figure.attrs = ({ coordinate, data }) => {
           const indicatorData = data?.current || {}
@@ -4007,6 +4546,33 @@ registerOverlay({
             x: currentCoordinate.x,
             y: currentCoordinate[figureKey],
             r: runtimeSize
+          }
+        }
+      }
+
+      const lineMode = String(plot.lineStyle || plot.style || '').toLowerCase()
+      const breakOnNull = plot.connectNulls === false || ['linebr', 'line-break', 'line_break'].includes(lineMode)
+      if (figureType === 'line' && breakOnNull) {
+        figure.attrs = ({ coordinate, data }) => {
+          const previousRaw = data?.prev?.[figureKey]
+          const currentRaw = data?.current?.[figureKey]
+          if (previousRaw == null || currentRaw == null) {
+            return { coordinates: [] }
+          }
+          const previousValue = Number(previousRaw)
+          const currentValue = Number(currentRaw)
+          const previousX = Number(coordinate?.prev?.x)
+          const previousY = Number(coordinate?.prev?.[figureKey])
+          const currentX = Number(coordinate?.current?.x)
+          const currentY = Number(coordinate?.current?.[figureKey])
+          if (![previousValue, currentValue, previousX, previousY, currentX, currentY].every(Number.isFinite)) {
+            return { coordinates: [] }
+          }
+          return {
+            coordinates: [
+              { x: previousX, y: previousY },
+              { x: currentX, y: currentY }
+            ]
           }
         }
       }
@@ -4034,11 +4600,170 @@ registerOverlay({
         }
       }
 
-      if (figureType === 'bar' && plot.baseValue != null) {
-        figure.baseValue = Number(plot.baseValue)
+      if (figureType === 'bar' && !options.forceLamp) {
+        const baseValue = Number(plot.baseValue)
+        figure.baseValue = Number.isFinite(baseValue) ? baseValue : 0
       }
 
-      return { figureKey, figure, colorKey, sizeKey }
+      return { figureKey, figure, colorKey, sizeKey, lowerKey, figureType }
+    }
+
+    const customPlotKeyBase = (plot, plotIdx, fallbackName) => {
+      const raw = plot?.name || fallbackName || `PLOT_${plotIdx}`
+      return String(raw)
+        .toLowerCase()
+        .replace(/\s+/g, '_')
+        .replace(/[^a-z0-9_]/g, '_')
+        .replace(/^_+/, '')
+        .replace(/_+$/, '') || `plot_${plotIdx}`
+    }
+
+    const buildCandlestickPlotBundle = (plot, plotIdx, fallbackName) => {
+      const key = customPlotKeyBase(plot, plotIdx, fallbackName)
+      const bodyKey = `${key}__body`
+      const wickKey = `${key}__wick`
+      const openKey = `${key}__open`
+      const highKey = `${key}__high`
+      const lowKey = `${key}__low`
+      const closeKey = `${key}__close`
+      const colorKey = `${key}__color`
+      const fillColorKey = `${key}__fill_color`
+      const borderColorKey = `${key}__border_color`
+      const wickColorKey = `${key}__wick_color`
+      const data = Array.isArray(plot.data) ? plot.data : []
+      const pointFallbackColor = (point) => {
+        const open = Number(point && point.open)
+        const close = Number(point && point.close)
+        if (Number.isFinite(open) && Number.isFinite(close)) {
+          return close >= open ? '#089981' : '#f23645'
+        }
+        return plot.color || '#64748b'
+      }
+      const shouldRenderPoint = (point) => {
+        if (!plot.skipNullColor) return true
+        return Boolean(point && (point.color || point.fillColor || point.borderColor || point.wickColor))
+      }
+      const numberField = (point, field) => {
+        if (!shouldRenderPoint(point)) return null
+        const numeric = Number(point && point[field])
+        return Number.isFinite(numeric) ? numeric : null
+      }
+      const colorField = (point, field, fallback) => {
+        if (!point || typeof point !== 'object') return fallback
+        return point[field] || fallback
+      }
+      const plotDataMap = {
+        [bodyKey]: data.map(point => numberField(point, 'close')),
+        [wickKey]: data.map(point => numberField(point, 'high')),
+        [openKey]: data.map(point => numberField(point, 'open')),
+        [highKey]: data.map(point => numberField(point, 'high')),
+        [lowKey]: data.map(point => numberField(point, 'low')),
+        [closeKey]: data.map(point => numberField(point, 'close')),
+        [colorKey]: data.map(point => colorField(point, 'color', pointFallbackColor(point))),
+        [fillColorKey]: data.map(point => colorField(point, 'fillColor', colorField(point, 'color', pointFallbackColor(point)))),
+        [borderColorKey]: data.map(point => colorField(point, 'borderColor', colorField(point, 'color', pointFallbackColor(point)))),
+        [wickColorKey]: data.map(point => colorField(point, 'wickColor', colorField(point, 'color', pointFallbackColor(point))))
+      }
+      const figures = [
+        {
+          key: wickKey,
+          title: undefined,
+          type: 'line',
+          attrs: ({ coordinate, data: figureData, yAxis }) => {
+            const current = coordinate?.current || {}
+            const indicatorData = figureData?.current || {}
+            const x = Number(current.x)
+            const highY = Number(yAxis?.convertToPixel?.(indicatorData[highKey]))
+            const lowY = Number(yAxis?.convertToPixel?.(indicatorData[lowKey]))
+            if (![x, highY, lowY].every(Number.isFinite)) return { coordinates: [] }
+            return { coordinates: [{ x, y: highY }, { x, y: lowY }] }
+          },
+          styles: (styleData) => {
+            const current = styleData?.current?.indicatorData || {}
+            const color = current[wickColorKey] || '#64748b'
+            return { color, size: Math.max(1, Number(plot.wickWidth) || 1), style: 'solid' }
+          }
+        },
+        {
+          key: bodyKey,
+          title: resolveIndicatorPlotTitle(plot),
+          type: 'rect',
+          attrs: ({ coordinate, data: figureData, barSpace, yAxis }) => {
+            const current = coordinate?.current || {}
+            const indicatorData = figureData?.current || {}
+            const x = Number(current.x)
+            const openY = Number(yAxis?.convertToPixel?.(indicatorData[openKey]))
+            const closeY = Number(yAxis?.convertToPixel?.(indicatorData[closeKey]))
+            if (![x, openY, closeY].every(Number.isFinite)) {
+              return { x: -9999, y: -9999, width: 0, height: 0 }
+            }
+            const baseWidth = Number(barSpace?.bar ?? barSpace?.gapBar ?? 8)
+            const width = Math.max(1, (Number.isFinite(baseWidth) ? baseWidth : 8) * 0.72)
+            return {
+              x: x - width / 2,
+              y: Math.min(openY, closeY),
+              width,
+              height: Math.max(1, Math.abs(closeY - openY))
+            }
+          },
+          styles: (styleData) => {
+            const current = styleData?.current?.indicatorData || {}
+            const color = current[fillColorKey] || current[colorKey] || '#64748b'
+            const borderColor = current[borderColorKey] || current[colorKey] || '#64748b'
+            return {
+              style: 'stroke_fill',
+              color,
+              borderColor,
+              borderSize: Math.max(0, Number(plot.borderSize) || 1)
+            }
+          }
+        }
+      ]
+      return { figures, plotDataMap }
+    }
+
+    const buildBackgroundPlotBundle = (plot, plotIdx, fallbackName) => {
+      const key = customPlotKeyBase(plot, plotIdx, fallbackName)
+      const figureKey = `${key}__background`
+      const colorKey = `${key}__background_color`
+      const data = Array.isArray(plot.data) ? plot.data : []
+      const fallbackColor = plot.color || '#64748b'
+      return {
+        figures: [{
+          key: figureKey,
+          title: undefined,
+          type: 'rect',
+          attrs: ({ coordinate, bounding, barSpace }) => {
+            const x = Number(coordinate?.current?.x)
+            if (!Number.isFinite(x)) return { x: -9999, y: -9999, width: 0, height: 0 }
+            const baseWidth = Number(barSpace?.bar ?? barSpace?.gapBar ?? 8)
+            const width = Math.max(1, (Number.isFinite(baseWidth) ? baseWidth : 8) + 1)
+            return {
+              x: x - width / 2,
+              y: Number(bounding?.top || 0),
+              width,
+              height: Math.max(0, Number(bounding?.height || 0))
+            }
+          },
+          styles: (styleData) => {
+            const current = styleData?.current?.indicatorData || {}
+            const color = current[colorKey]
+            const requestedOpacity = Number(plot.opacity)
+            const opacity = Number.isFinite(requestedOpacity)
+              ? Math.min(0.45, Math.max(0.02, requestedOpacity))
+              : 0.12
+            return {
+              style: 'fill',
+              color: color ? resolveLayerColor(color, fallbackColor, opacity) : 'rgba(0,0,0,0)',
+              borderSize: 0
+            }
+          }
+        }],
+        plotDataMap: {
+          [figureKey]: data.map(getPlotPointValue),
+          [colorKey]: data.map(getPlotPointColor)
+        }
+      }
     }
 
     const hasLampStylePlots = (plots, lampBeltMeta = null) => {
@@ -4364,7 +5089,7 @@ registerOverlay({
 
         figures.push({
           key: bgKey,
-          title: '',
+          title: undefined,
           type: 'rect',
           attrs: ({ coordinate, bounding }) => {
             const y = coordinate?.current?.[bgKey]
@@ -4390,7 +5115,7 @@ registerOverlay({
 
         figures.push({
           key: textKey,
-          title: '',
+          title: undefined,
           type: 'text',
           attrs: ({ coordinate, bounding }) => {
             const y = coordinate?.current?.[textKey]
@@ -4465,10 +5190,55 @@ registerOverlay({
       return null
     }
 
+    const normalizeLayerDataIndex = (value, internalData, fallbackIndex = null) => {
+      const raw = value == null ? fallbackIndex : value
+      if (raw == null) return null
+      const numeric = Number(raw)
+      if (!Number.isFinite(numeric)) return null
+      if (Number.isInteger(numeric) && numeric >= 0 && numeric < internalData.length) {
+        return numeric
+      }
+      const timestamp = numeric < 1e10 ? numeric * 1000 : numeric
+      const index = internalData.findIndex(item => {
+        const itemTime = Number(item && (item.timestamp ?? item.time))
+        if (!Number.isFinite(itemTime)) return false
+        const normalizedTime = itemTime < 1e10 ? itemTime * 1000 : itemTime
+        return Math.abs(normalizedTime - timestamp) < 1000
+      })
+      return index >= 0 ? index : null
+    }
+
+    const layerEndPoint = (timestamp, value, extendBars, internalData, projection = {}) => {
+      const bars = Number(extendBars)
+      if (Number.isFinite(bars) && bars > 0) {
+        const targetIndex = internalData.length - 1 + Math.min(500, Math.floor(bars))
+        const startIndex = normalizeLayerDataIndex(projection.start, internalData, projection.startIndex)
+        const endIndex = normalizeLayerDataIndex(projection.end, internalData, projection.endIndex)
+        const startValue = Number(projection.startValue)
+        const endValue = Number(projection.endValue)
+        let projectedValue = value
+        if (
+          Number.isFinite(startIndex) &&
+          Number.isFinite(endIndex) &&
+          endIndex !== startIndex &&
+          Number.isFinite(startValue) &&
+          Number.isFinite(endValue)
+        ) {
+          const valuePerBar = (endValue - startValue) / (endIndex - startIndex)
+          projectedValue = endValue + valuePerBar * (targetIndex - endIndex)
+        }
+        return { dataIndex: targetIndex, value: projectedValue }
+      }
+      return { timestamp, value }
+    }
+
     const pushLayerOverlay = (overlayConfig) => {
       if (!chartRef.value || typeof chartRef.value.createOverlay !== 'function') return
       try {
-        const overlayId = chartRef.value.createOverlay(overlayConfig, 'candle_pane')
+        const overlayId = chartRef.value.createOverlay({
+          ...overlayConfig,
+          groupId: renderingIndicatorOverlayGroupId || overlayConfig.groupId
+        }, 'candle_pane')
         if (overlayId) addedSignalOverlayIds.value.push(overlayId)
       } catch (e) {
       }
@@ -4477,6 +5247,53 @@ registerOverlay({
     const renderIndicatorLayers = (layers, internalData) => {
       if (!Array.isArray(layers) || !layers.length || !internalData.length) return
       const lastIndex = internalData.length - 1
+
+      const labelCollisionGroups = []
+      const priceExtremes = internalData.flatMap(bar => [Number(bar?.low), Number(bar?.high)]).filter(Number.isFinite)
+      const visiblePriceSpan = priceExtremes.length
+        ? Math.max(...priceExtremes) - Math.min(...priceExtremes)
+        : 0
+      const labelIndexTolerance = Math.max(4, Math.min(12, Math.round(internalData.length * 0.025)))
+
+      const resolveLabelOffsetY = (layer, price, dataIndex) => {
+        const anchor = normalizeIndicatorLabelAnchor(layer.anchor || layer.side)
+        const fontSize = normalizeIndicatorLabelFontSize(layer.fontSize)
+        const lineCount = Math.max(1, String(layer.text || layer.name || '').split(/\r?\n/).length)
+        const labelHeight = lineCount * Math.ceil(fontSize * 1.35) + 12
+        const priceTolerance = Math.max(visiblePriceSpan * 0.03, Math.abs(price) * 0.006)
+        let group = labelCollisionGroups.find(candidate => (
+          Math.abs(candidate.lastIndex - dataIndex) <= labelIndexTolerance &&
+          Math.abs(candidate.averagePrice - price) <= priceTolerance
+        ))
+        if (!group) {
+          group = { lastIndex: dataIndex, averagePrice: price, count: 0, above: 0, below: 0, center: 0 }
+          labelCollisionGroups.push(group)
+        }
+
+        group.averagePrice = (group.averagePrice * group.count + price) / (group.count + 1)
+        group.lastIndex = dataIndex
+        group.count += 1
+
+        if (anchor === 'above') {
+          const offset = -group.above
+          group.above += labelHeight
+          return offset
+        }
+        if (anchor === 'center') {
+          if (group.center === 0) {
+            group.center = 1
+            return 0
+          }
+          const lane = Math.ceil(group.center / 2)
+          const direction = group.center % 2 === 1 ? -1 : 1
+          group.center += 1
+          return direction * lane * labelHeight
+        }
+
+        const offset = group.below
+        group.below += labelHeight
+        return offset
+      }
 
       layers.forEach(layer => {
         if (!layer || typeof layer !== 'object') return
@@ -4502,6 +5319,8 @@ registerOverlay({
               fillColor: layer.fillColor,
               borderColor: layer.borderColor,
               opacity: layer.opacity,
+              borderSize: layer.borderSize,
+              extendRight: layer.extendRight,
               dashed: layer.dashed,
               fontSize: layer.fontSize,
               textColor: layer.textColor
@@ -4516,20 +5335,32 @@ registerOverlay({
           const endIndex = layer.endIndex ?? layer.toIndex ?? layer.end ?? lastIndex
           const start = normalizeLayerTimestamp(layer.start ?? layer.from ?? layer.x1, internalData, startIndex)
           const end = normalizeLayerTimestamp(layer.end ?? layer.to ?? layer.x2, internalData, endIndex)
-          const y1 = normalizeLayerPrice(layer.y1, layer.price1, layer.price, layer.level)
-          const y2 = normalizeLayerPrice(layer.y2, layer.price2, layer.price, layer.level)
+          const y1 = normalizeLayerPrice(layer.y1, layer.startPrice, layer.price1, layer.price, layer.level)
+          const y2 = normalizeLayerPrice(layer.y2, layer.endPrice, layer.price2, layer.price, layer.level)
           if (start == null || end == null || y1 == null || y2 == null) return
           pushLayerOverlay({
             name: 'qdIndicatorLine',
             points: [
               { timestamp: start, value: y1 },
-              { timestamp: end, value: y2 }
+              layerEndPoint(end, y2, layer.extendBars, internalData, {
+                start: layer.start ?? layer.from ?? layer.x1,
+                end: layer.end ?? layer.to ?? layer.x2,
+                startIndex,
+                endIndex,
+                startValue: y1,
+                endValue: y2
+              })
             ],
             extendData: {
               text: layer.text || layer.name || '',
               color: layer.color,
               lineWidth: layer.lineWidth,
+              textPosition: layer.textPosition,
+              textOffsetY: layer.textOffsetY,
+              fontWeight: layer.fontWeight,
+              keepTextVisible: layer.keepTextVisible,
               dashed: layer.dashed,
+              extendRight: layer.extendRight,
               fontSize: layer.fontSize,
               textColor: layer.textColor
             },
@@ -4538,10 +5369,47 @@ registerOverlay({
           return
         }
 
+        if (['polyline', 'path'].includes(type)) {
+          const points = Array.isArray(layer.points) ? layer.points : []
+          for (let pointIndex = 1; pointIndex < points.length; pointIndex++) {
+            const previous = points[pointIndex - 1] || {}
+            const current = points[pointIndex] || {}
+            const start = normalizeLayerTimestamp(
+              previous.timestamp ?? previous.time ?? previous.index,
+              internalData,
+              previous.index
+            )
+            const end = normalizeLayerTimestamp(
+              current.timestamp ?? current.time ?? current.index,
+              internalData,
+              current.index
+            )
+            const y1 = normalizeLayerPrice(previous.price, previous.value, previous.y)
+            const y2 = normalizeLayerPrice(current.price, current.value, current.y)
+            if (start == null || end == null || y1 == null || y2 == null) continue
+            pushLayerOverlay({
+              name: 'qdIndicatorLine',
+              points: [{ timestamp: start, value: y1 }, { timestamp: end, value: y2 }],
+              extendData: {
+                text: pointIndex === points.length - 1 ? (layer.text || layer.name || '') : '',
+                color: current.color || previous.color || layer.color,
+                lineWidth: layer.lineWidth,
+                dashed: layer.dashed,
+                fontSize: layer.fontSize,
+                textColor: layer.textColor
+              },
+              lock: true
+            })
+          }
+          return
+        }
+
         if (['label', 'tag', 'note'].includes(type)) {
           const timestamp = normalizeLayerTimestamp(layer.timestamp ?? layer.time ?? layer.index, internalData, layer.index ?? lastIndex)
           const price = normalizeLayerPrice(layer.price, layer.value, layer.y)
           if (timestamp == null || price == null) return
+          const dataIndex = normalizeLayerDataIndex(layer.timestamp ?? layer.time ?? layer.index, internalData, layer.index ?? lastIndex)
+          const labelOffsetY = resolveLabelOffsetY(layer, price, Number.isFinite(dataIndex) ? dataIndex : lastIndex)
           pushLayerOverlay({
             name: 'qdIndicatorLabel',
             points: [{ timestamp, value: price }],
@@ -4551,8 +5419,10 @@ registerOverlay({
               fillColor: layer.fillColor,
               borderColor: layer.borderColor,
               side: layer.side,
+              anchor: layer.anchor,
               fontSize: layer.fontSize,
-              textColor: layer.textColor
+              textColor: layer.textColor,
+              labelOffsetY
             },
             lock: true
           })
@@ -4568,6 +5438,7 @@ registerOverlay({
         try {
           const overlayId = chartRef.value.createOverlay({
             name: 'signalTag',
+            groupId: renderingIndicatorOverlayGroupId || undefined,
             points: [
               { timestamp: point.timestamp, value: point.price },
               { timestamp: point.timestamp, value: point.anchorPrice }
@@ -4578,7 +5449,8 @@ registerOverlay({
               side: point.side,
               action: point.action,
               price: point.price,
-              rawPrice: point.rawPrice
+              rawPrice: point.rawPrice,
+              lane: point.lane
             },
             lock: true
           }, 'candle_pane')
@@ -4592,7 +5464,14 @@ registerOverlay({
       }
     }
 
-    const updateIndicators = async () => {
+    const updateIndicators = async (options = {}) => {
+      const force = options && options.force === true
+      const renderSignature = options && options.signature
+        ? options.signature
+        : getIndicatorRenderSignature()
+      if (!force && renderSignature === lastIndicatorRenderSignature.value) {
+        return
+      }
       if (indicatorsUpdating.value) {
         indicatorsUpdateQueued.value = true
         return
@@ -4603,15 +5482,42 @@ registerOverlay({
 
       indicatorsUpdating.value = true
       const renderCycleId = ++indicatorRenderSeq
+      const previousIndicatorOverlayGroupId = activeIndicatorOverlayGroupId
+      const nextIndicatorOverlayGroupId = `qd-indicator-runtime-${renderCycleId}`
+      renderingIndicatorOverlayGroupId = nextIndicatorOverlayGroupId
+      const assertCurrentRenderCycle = () => {
+        if (renderCycleId !== indicatorRenderSeq) {
+          const error = new Error('Stale indicator render cycle')
+          error.code = 'STALE_INDICATOR_RENDER'
+          throw error
+        }
+      }
       const previousSignalOverlayIds = [...addedSignalOverlayIds.value]
       const previousIndicatorIds = [...addedIndicatorIds.value]
       addedSignalOverlayIds.value = []
       addedIndicatorIds.value = []
+      let renderSucceeded = false
       try {
-      const internalData = convertToInternalFormat(klineData.value)
+      const internalData = convertToInternalFormat(chartDisplayData())
       const mainPaneOverlayFigures = []
       const mainPaneOverlayCalcEntries = []
       const mainPaneOverlaySignatureParts = []
+      const nextIndicatorTables = []
+      const tableCountsByPosition = {}
+      const appendIndicatorTables = (tables, indicatorIndex) => {
+        if (!Array.isArray(tables)) return
+        tables.forEach((table, tableIndex) => {
+          const position = table.position || 'top-right'
+          const positionIndex = tableCountsByPosition[position] || 0
+          tableCountsByPosition[position] = positionIndex + 1
+          nextIndicatorTables.push({
+            ...table,
+            position,
+            runtimeKey: `${renderCycleId}-${indicatorIndex}-${table.id || tableIndex}`,
+            positionIndex
+          })
+        })
+      }
       const addMainPaneOverlayEntry = ({ signature, figures, calc }) => {
         if (signature) {
           mainPaneOverlaySignatureParts.push(String(signature))
@@ -4637,16 +5543,34 @@ registerOverlay({
           const fallbackName = typeof fallbackNameForIndex === 'function'
             ? fallbackNameForIndex(plotIdx)
             : `PLOT_${plotIdx}`
-          const { figureKey, figure, colorKey, sizeKey } = buildCustomPlotFigure(plot, plotIdx, fallbackName, {
+          const normalizedType = normalizeCustomFigureType(plot.type)
+          if (!forceLamp && normalizedType === 'candlestick') {
+            const candleBundle = buildCandlestickPlotBundle(plot, plotIdx, fallbackName)
+            figures.push(...candleBundle.figures)
+            Object.assign(plotDataMap, candleBundle.plotDataMap)
+            continue
+          }
+          if (!forceLamp && normalizedType === 'background') {
+            const backgroundBundle = buildBackgroundPlotBundle(plot, plotIdx, fallbackName)
+            figures.push(...backgroundBundle.figures)
+            Object.assign(plotDataMap, backgroundBundle.plotDataMap)
+            continue
+          }
+          const { figureKey, figure, colorKey, sizeKey, lowerKey, figureType } = buildCustomPlotFigure(plot, plotIdx, fallbackName, {
             forceLamp,
             lampLane
           })
 
           figures.push(figure)
-          plotDataMap[figureKey] = normalizePlotDataSeries(plot.data, {
-            forceLamp,
-            lampLane
-          })
+          if (figureType === 'cloud') {
+            plotDataMap[figureKey] = plot.data.map(point => getCloudPointValue(point, 'upper'))
+            plotDataMap[lowerKey] = plot.data.map(point => getCloudPointValue(point, 'lower'))
+          } else {
+            plotDataMap[figureKey] = normalizePlotDataSeries(plot.data, {
+              forceLamp,
+              lampLane
+            })
+          }
           plotDataMap[colorKey] = extractPlotColorSeries(plot.data)
           plotDataMap[sizeKey] = extractPlotSizeSeries(plot.data)
         }
@@ -4681,9 +5605,11 @@ registerOverlay({
             try {
               if (indicator.calculate && typeof indicator.calculate === 'function') {
                 const result = await indicator.calculate(internalData, resolvePythonIndicatorParams(indicator))
+                assertCurrentRenderCycle()
 
                 const renderResult = normalizeIndicatorRenderResult(result, internalData)
                 const allPlots = [...renderResult.plots]
+                appendIndicatorTables(renderResult.tables, idx)
                 renderIndicatorLayers(renderResult.layers, internalData)
                 renderIndicatorSignals(renderResult.signalPoints)
 
@@ -4704,6 +5630,7 @@ registerOverlay({
                     for (const group of plotGroups) {
                       if (!group.plots.length) continue
                       const bundle = buildCustomPlotBundle(group.plots, plotIdx => `PLOT_${plotIdx}_${idx}_${group.groupName}`)
+                      const calculateAlignedRows = createAlignedPlotCalculator(internalData, bundle.plotDataMap)
                       const renderSignature = hashCustomIndicatorSignature(JSON.stringify({
                         version: CUSTOM_INDICATOR_RENDER_VERSION,
                         code: indicator.code || '',
@@ -4721,7 +5648,7 @@ registerOverlay({
                       try {
                         const registered = registerCustomIndicator(
                           customIndicatorName,
-                          (kLineDataList) => buildAlignedPlotRows(internalData, bundle.plotDataMap, kLineDataList),
+                          calculateAlignedRows,
                           bundle.figures,
                           [],
                           2,
@@ -4769,9 +5696,11 @@ registerOverlay({
                   resolvePythonIndicatorParams(indicator),
                   decryptInfo
                 )
+                assertCurrentRenderCycle()
 
                 const renderResult = normalizeIndicatorRenderResult(pythonResult, internalData)
                 const allPlots = [...renderResult.plots]
+                appendIndicatorTables(renderResult.tables, idx)
                 renderIndicatorLayers(renderResult.layers, internalData)
                 renderIndicatorSignals(renderResult.signalPoints)
 
@@ -4792,6 +5721,7 @@ registerOverlay({
                     for (const group of plotGroups) {
                       if (!group.plots.length) continue
                       const bundle = buildCustomPlotBundle(group.plots, plotIdx => `PLOT_${plotIdx}_${idx}_${group.groupName}`)
+                      const calculateAlignedRows = createAlignedPlotCalculator(internalData, bundle.plotDataMap)
                       const renderSignature = hashCustomIndicatorSignature(JSON.stringify({
                         version: CUSTOM_INDICATOR_RENDER_VERSION,
                         code: indicator.code || '',
@@ -4812,12 +5742,12 @@ registerOverlay({
                           addMainPaneOverlayEntry({
                             signature: `${customIndicatorName}_${idx}`,
                             figures: bundle.figures,
-                            calc: (kLineDataList) => buildAlignedPlotRows(internalData, bundle.plotDataMap, kLineDataList)
+                            calc: calculateAlignedRows
                           })
                         } else {
                           const registered = registerCustomIndicator(
                             customIndicatorName,
-                            (kLineDataList) => buildAlignedPlotRows(internalData, bundle.plotDataMap, kLineDataList),
+                            calculateAlignedRows,
                             bundle.figures,
                             [],
                             2,
@@ -5411,6 +6341,7 @@ registerOverlay({
         } catch (e) {
         }
       }
+      assertCurrentRenderCycle()
       if (mainPaneOverlayFigures.length > 0) {
         try {
           const combinedName = `QD_MAIN_OVERLAY_${mainPaneOverlaySignatureParts.join('_').replace(/[^a-zA-Z0-9_]/g, '_').slice(0, 120)}_${renderCycleId}`
@@ -5446,25 +6377,43 @@ registerOverlay({
       }
       const renderedCount = addedSignalOverlayIds.value.length + addedIndicatorIds.value.length
       const activeIndicatorCount = Array.isArray(props.activeIndicators) ? props.activeIndicators.length : 0
-      if (renderedCount > 0 || activeIndicatorCount === 0) {
+      if (renderedCount > 0 || nextIndicatorTables.length > 0 || activeIndicatorCount === 0) {
         removeSignalOverlayBatch(previousSignalOverlayIds)
+        removeIndicatorOverlayGroup(previousIndicatorOverlayGroupId)
         removeIndicatorBatch(previousIndicatorIds)
+        indicatorTables.value = nextIndicatorTables
+        activeIndicatorOverlayGroupId = nextIndicatorOverlayGroupId
+        renderSucceeded = true
       } else {
+        removeIndicatorOverlayGroup(nextIndicatorOverlayGroupId)
         addedSignalOverlayIds.value = previousSignalOverlayIds
         addedIndicatorIds.value = previousIndicatorIds
       }
       } catch (e) {
         removeSignalOverlayBatch(addedSignalOverlayIds.value)
+        removeIndicatorOverlayGroup(nextIndicatorOverlayGroupId)
         removeIndicatorBatch(addedIndicatorIds.value)
-        addedSignalOverlayIds.value = previousSignalOverlayIds
-        addedIndicatorIds.value = previousIndicatorIds
+        if (renderCycleId === indicatorRenderSeq) {
+          addedSignalOverlayIds.value = previousSignalOverlayIds
+          addedIndicatorIds.value = previousIndicatorIds
+        } else {
+          addedSignalOverlayIds.value = []
+          addedIndicatorIds.value = []
+          indicatorTables.value = []
+        }
       } finally {
+        if (renderingIndicatorOverlayGroupId === nextIndicatorOverlayGroupId) {
+          renderingIndicatorOverlayGroupId = ''
+        }
+        if (renderSucceeded && renderCycleId === indicatorRenderSeq) {
+          lastIndicatorRenderSignature.value = renderSignature
+        }
         indicatorsUpdating.value = false
         emit('indicators-updated')
         if (indicatorsUpdateQueued.value) {
           indicatorsUpdateQueued.value = false
           setTimeout(() => {
-            updateIndicators()
+            updateIndicators().catch(() => {})
           }, 0)
         }
       }
@@ -5502,6 +6451,16 @@ registerOverlay({
       loadKlineData()
     }
 
+    const indicatorTableCellStyle = (cell = {}) => ({
+      color: cell.color || undefined,
+      backgroundColor: cell.backgroundColor || undefined,
+      textAlign: ['left', 'center', 'right'].includes(cell.align) ? cell.align : undefined
+    })
+
+    const indicatorTableStyle = (table = {}) => ({
+      '--qd-indicator-table-offset': `${Math.max(0, Number(table.positionIndex) || 0) * 116}px`
+    })
+
     watch(
       () => [
         props.market,
@@ -5525,30 +6484,48 @@ registerOverlay({
       chartTheme.value = newTheme
       if (chartRef.value) {
         updateChartTheme()
-        updateIndicators()
       }
       nextTick(() => _ensureWmLayer())
     })
 
     watch(() => props.candleType, () => {
-      if (chartRef.value) updateChartTheme()
+      if (!chartRef.value) return
+      updateChartTheme()
+      try {
+        replaceChartData(chartDisplayData(), { preserveViewport: true })
+      } catch (_) {}
     })
 
-    watch(() => props.activeIndicators, (newVal, oldVal) => {
+    // Keep-alive activation rebuilds callbacks, not necessarily the indicator configuration.
+    watch(getIndicatorConfigSignature, () => {
       if (chartRef.value && klineData.value.length > 0) {
+        indicatorRenderSeq += 1
+        lastIndicatorRenderSignature.value = ''
+        removeSignalOverlayBatch(addedSignalOverlayIds.value)
+        removeIndicatorOverlayGroup(activeIndicatorOverlayGroupId)
+        removeIndicatorBatch(addedIndicatorIds.value)
+        removeOrphanedMainPaneIndicators()
+        addedSignalOverlayIds.value = []
+        addedIndicatorIds.value = []
+        activeIndicatorOverlayGroupId = ''
+        indicatorTables.value = []
         nextTick(() => {
           if (chartRef.value) {
-            updateIndicators()
+            updateIndicators({ force: true }).catch(() => {})
           }
         })
       }
       if (indicatorEditorVisible.value && indicatorEditorTargetId.value) {
-        const current = (newVal || []).find(item => item && (item.instanceId || item.id) === indicatorEditorTargetId.value)
+        const current = (props.activeIndicators || []).find(item => item && (item.instanceId || item.id) === indicatorEditorTargetId.value)
         if (!current) {
           closeIndicatorEditor()
         }
       }
-    }, { deep: true })
+    })
+
+    watch(() => props.quickTradePositions, () => {
+      nextTick(() => renderQuickTradePositionOverlays())
+    }, { deep: true, immediate: true })
 
     watch(() => props.realtimeEnabled, (newVal) => {
       if (newVal) {
@@ -5575,24 +6552,9 @@ registerOverlay({
       })
 
       nextTick(() => {
-        const el = document.getElementById('kline-chart-container')
+        const el = chartContainerRef.value
         if (!el || typeof ResizeObserver === 'undefined') return
-        chartResizeObserver = new ResizeObserver(() => {
-          if (chartResizeRafId != null) cancelAnimationFrame(chartResizeRafId)
-          chartResizeRafId = requestAnimationFrame(() => {
-            chartResizeRafId = null
-            if (chartRef.value && typeof chartRef.value.resize === 'function') {
-              chartRef.value.resize()
-              scheduleSyncVolumePaneLayout()
-            } else {
-              const c = document.getElementById('kline-chart-container')
-              if (c && c.clientWidth > 0 && c.clientHeight > 0) {
-                initChart()
-              }
-            }
-            _ensureWmLayer()
-          })
-        })
+        chartResizeObserver = new ResizeObserver(handleResize)
         chartResizeObserver.observe(el)
       })
 
@@ -5600,6 +6562,21 @@ registerOverlay({
         _ensureWmLayer()
         _startWmGuard()
       })
+    })
+
+    onActivated(() => {
+      nextTick(handleResize)
+    })
+
+    onDeactivated(() => {
+      if (chartResizeRafId != null) {
+        cancelAnimationFrame(chartResizeRafId)
+        chartResizeRafId = null
+      }
+      if (volEnsureRafId != null) {
+        cancelAnimationFrame(volEnsureRafId)
+        volEnsureRafId = null
+      }
     })
 
     // Watermark layer with a lightweight tamper check.
@@ -5615,10 +6592,23 @@ registerOverlay({
       const h = parent.clientHeight
       if (w === 0 || h === 0) return
       const dpr = window.devicePixelRatio || 1
-      cvs.width = w * dpr
-      cvs.height = h * dpr
-      cvs.style.width = w + 'px'
-      cvs.style.height = h + 'px'
+      const pixelWidth = Math.max(1, Math.round(w * dpr))
+      const pixelHeight = Math.max(1, Math.round(h * dpr))
+      const cssWidth = `${w}px`
+      const cssHeight = `${h}px`
+      const signature = `${pixelWidth}x${pixelHeight}:${chartTheme.value}`
+      if (
+        signature === _wmPaintSignature &&
+        cvs.width === pixelWidth &&
+        cvs.height === pixelHeight &&
+        cvs.style.width === cssWidth &&
+        cvs.style.height === cssHeight
+      ) return
+      _wmPaintSignature = signature
+      cvs.width = pixelWidth
+      cvs.height = pixelHeight
+      cvs.style.width = cssWidth
+      cvs.style.height = cssHeight
       const ctx = cvs.getContext('2d')
       if (!ctx) return
       ctx.clearRect(0, 0, cvs.width, cvs.height)
@@ -5651,11 +6641,10 @@ registerOverlay({
     const _ensureWmLayer = () => {
       const cvs = wmCanvasRef.value
       if (!cvs) return
-      // force visibility
-      cvs.style.display = 'block'
-      cvs.style.opacity = '1'
-      cvs.style.visibility = 'visible'
-      cvs.style.pointerEvents = 'none'
+      if (cvs.style.display !== 'block') cvs.style.display = 'block'
+      if (cvs.style.opacity !== '1') cvs.style.opacity = '1'
+      if (cvs.style.visibility !== 'visible') cvs.style.visibility = 'visible'
+      if (cvs.style.pointerEvents !== 'none') cvs.style.pointerEvents = 'none'
       _paintWmCanvas()
     }
 
@@ -5672,6 +6661,117 @@ registerOverlay({
           _wmObserver.observe(parent, { childList: true })
         }
       }
+    }
+
+    const waitForIndicatorPreviewRender = async (timeoutMs = 3500) => {
+      const startedAt = Date.now()
+      while ((indicatorsUpdating.value || indicatorsUpdateQueued.value) && Date.now() - startedAt < timeoutMs) {
+        await new Promise(resolve => setTimeout(resolve, 30))
+      }
+      await new Promise(resolve => {
+        if (typeof requestAnimationFrame !== 'function') {
+          setTimeout(resolve, 32)
+          return
+        }
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      })
+    }
+
+    const captureMarketPreview = async (options = {}) => {
+      const inst = chartRef.value
+      if (!inst || typeof inst.getConvertPictureUrl !== 'function') return ''
+      if (options.waitForRender !== false) {
+        await waitForIndicatorPreviewRender(3500)
+      }
+      const dataRows = typeof inst.getDataList === 'function' ? inst.getDataList() : []
+      if (!Array.isArray(dataRows) || dataRows.length === 0) return ''
+
+      const width = Math.max(640, Number(options.width) || 1200)
+      const height = Math.max(360, Number(options.height) || 675)
+      const headerHeight = 54
+      const background = chartTheme.value === 'dark' ? '#111111' : '#ffffff'
+      const foreground = chartTheme.value === 'dark' ? '#f0f0f0' : '#1f1f1f'
+      const secondary = chartTheme.value === 'dark' ? '#9a9a9a' : '#707070'
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const context = canvas.getContext('2d')
+      if (!context) return ''
+
+      context.fillStyle = background
+      context.fillRect(0, 0, width, height)
+      context.fillStyle = foreground
+      context.font = '600 22px Arial, sans-serif'
+      context.textBaseline = 'middle'
+      context.fillText(String(options.title || ''), 22, headerHeight / 2, width * 0.62)
+      context.fillStyle = secondary
+      context.font = '500 15px Arial, sans-serif'
+      context.textAlign = 'right'
+      context.fillText(String(options.context || ''), width - 22, headerHeight / 2, width * 0.32)
+      context.textAlign = 'left'
+
+      const availableHeight = height - headerHeight
+      const focusX = Math.max(0, Math.min(1, Number.isFinite(Number(options.focusX)) ? Number(options.focusX) : 0.5))
+      const focusY = Math.max(0, Math.min(1, Number.isFinite(Number(options.focusY)) ? Number(options.focusY) : 0.52))
+      const getCoverLayout = (sourceWidth, sourceHeight) => {
+        const scale = Math.max(width / sourceWidth, availableHeight / sourceHeight)
+        const drawWidth = sourceWidth * scale
+        const drawHeight = sourceHeight * scale
+        return {
+          scale,
+          drawX: -(drawWidth - width) * focusX,
+          drawY: headerHeight - (drawHeight - availableHeight) * focusY
+        }
+      }
+      const chartContainer = chartContainerRef.value
+      const layers = chartContainer
+        ? Array.from(chartContainer.querySelectorAll('canvas')).filter(layer => {
+          const rect = layer.getBoundingClientRect()
+          const style = window.getComputedStyle(layer)
+          return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden'
+        })
+        : []
+
+      if (chartContainer && layers.length) {
+        const chartRect = chartContainer.getBoundingClientRect()
+        const { scale, drawX, drawY } = getCoverLayout(chartRect.width, chartRect.height)
+        context.save()
+        context.beginPath()
+        context.rect(0, headerHeight, width, availableHeight)
+        context.clip()
+        layers.forEach(layer => {
+          const layerRect = layer.getBoundingClientRect()
+          context.drawImage(
+            layer,
+            0,
+            0,
+            layer.width,
+            layer.height,
+            drawX + (layerRect.left - chartRect.left) * scale,
+            drawY + (layerRect.top - chartRect.top) * scale,
+            layerRect.width * scale,
+            layerRect.height * scale
+          )
+        })
+        context.restore()
+      } else {
+        const sourceUrl = inst.getConvertPictureUrl(true, 'jpeg', background)
+        if (!sourceUrl) return ''
+        const image = await new Promise((resolve, reject) => {
+          const source = new Image()
+          source.onload = () => resolve(source)
+          source.onerror = reject
+          source.src = sourceUrl
+        })
+        const { scale, drawX, drawY } = getCoverLayout(image.width, image.height)
+        context.save()
+        context.beginPath()
+        context.rect(0, headerHeight, width, availableHeight)
+        context.clip()
+        context.drawImage(image, drawX, drawY, image.width * scale, image.height * scale)
+        context.restore()
+      }
+      return canvas.toDataURL('image/jpeg', 0.88)
     }
 
     onBeforeUnmount(() => {
@@ -5695,7 +6795,7 @@ registerOverlay({
       }
       if (_wmTimer) { clearInterval(_wmTimer); _wmTimer = null }
       if (_wmObserver) { _wmObserver.disconnect(); _wmObserver = null }
-      const chartContainer = document.getElementById('kline-chart-container')
+      const chartContainer = chartContainerRef.value
       if (chartContainer && shiftMeasurePointerDownHandler) {
         chartContainer.removeEventListener('pointerdown', shiftMeasurePointerDownHandler, true)
         shiftMeasurePointerDownHandler = null
@@ -5717,8 +6817,12 @@ registerOverlay({
       chartRef,
       chartTheme,
       themeConfig,
+      chartContainerRef,
       wmCanvasRef,
       chartRootEl,
+      indicatorTables,
+      indicatorTableCellStyle,
+      indicatorTableStyle,
       chartModalGetContainer,
       getIndicatorColor,
       handleRetry,
@@ -5763,7 +6867,9 @@ registerOverlay({
       clearAllDrawings,
       addedSignalOverlayIds,
       addedBacktestOverlayIds,
+      addedQuickTradeOverlayIds,
       getChartInstance,
+      captureMarketPreview,
       clearBacktestOverlays,
       addBacktestOverlay
     }
@@ -5908,19 +7014,41 @@ registerOverlay({
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 3px;
-  min-height: 32px;
-  padding: 3px 6px;
+  gap: 6px;
+  min-height: 34px;
+  padding: 3px 8px;
   background: #fff;
   border-bottom: 1px solid #e0e3eb;
   flex-wrap: nowrap;
   z-index: 1;
   position: relative;
   width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: visible;
   scrollbar-width: none; /* Firefox */
   -ms-overflow-style: none; /* IE 10+ */
+}
+
+.indicator-toolbar--overlay {
+  position: absolute;
+  top: 4px;
+  left: 10px;
+  width: auto;
+  max-width: calc(100% - 28px);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  z-index: 5;
+  pointer-events: none;
+
+  .indicator-active-bar {
+    pointer-events: auto;
+  }
+}
+
+.chart-left.theme-dark .indicator-toolbar--overlay {
+  border: 0;
+  background: transparent;
 }
 
 .indicator-toolbar::-webkit-scrollbar {
@@ -5930,11 +7058,10 @@ registerOverlay({
 }
 
 .indicator-active-bar {
-  position: absolute;
-  top: 36px;
-  left: 8px;
-  right: 56px;
-  z-index: 9;
+  position: static;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -5945,7 +7072,39 @@ registerOverlay({
   background: transparent;
   border: 0;
   scrollbar-width: none;
-  pointer-events: none;
+  pointer-events: auto;
+}
+
+.indicator-library-trigger {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 9px;
+  color: #434651;
+  border-color: #d8dbe3;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.indicator-library-trigger:hover,
+.indicator-library-trigger:focus {
+  color: #ff5b22;
+  border-color: #ff8a65;
+}
+
+.chart-left.theme-dark .indicator-library-trigger {
+  color: #d1d4dc;
+  border-color: #36383f;
+  background: #1d1f24;
+}
+
+.chart-left.theme-dark .indicator-library-trigger:hover,
+.chart-left.theme-dark .indicator-library-trigger:focus {
+  color: #ff7a45;
+  border-color: #ff6b35;
 }
 
 .indicator-active-bar::-webkit-scrollbar {
@@ -6152,6 +7311,93 @@ registerOverlay({
   display: block !important;
   opacity: 1 !important;
   visibility: visible !important;
+}
+
+.qd-indicator-table {
+  position: absolute;
+  z-index: 9;
+  min-width: 148px;
+  max-width: min(360px, calc(100% - 64px));
+  color: #273142;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.09);
+  overflow: hidden;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+}
+
+.qd-indicator-table--top-left {
+  top: calc(48px + var(--qd-indicator-table-offset, 0px));
+  left: 12px;
+}
+
+.qd-indicator-table--top-right {
+  top: calc(48px + var(--qd-indicator-table-offset, 0px));
+  right: 112px;
+}
+
+.qd-indicator-table--bottom-left {
+  bottom: calc(14px + var(--qd-indicator-table-offset, 0px));
+  left: 12px;
+}
+
+.qd-indicator-table--bottom-right {
+  right: 12px;
+  bottom: calc(14px + var(--qd-indicator-table-offset, 0px));
+}
+
+.qd-indicator-table__title {
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.1);
+}
+
+.qd-indicator-table__row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: 1px;
+}
+
+.qd-indicator-table__row > span {
+  min-width: 0;
+  padding: 4px 7px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qd-indicator-table__row--header {
+  color: #667085;
+  font-weight: 600;
+  background: rgba(15, 23, 42, 0.035);
+}
+
+.qd-indicator-table--compact .qd-indicator-table__row > span {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.chart-left.theme-dark .qd-indicator-table {
+  color: rgba(255, 255, 255, 0.86);
+  background: rgba(20, 20, 20, 0.92);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+
+.chart-left.theme-dark .qd-indicator-table__title {
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+.chart-left.theme-dark .qd-indicator-table__row--header {
+  color: rgba(255, 255, 255, 0.58);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .chart-left.theme-dark .indicator-toolbar {
@@ -6395,10 +7641,9 @@ registerOverlay({
   }
 
   .indicator-toolbar {
-    padding-left: 12px;
+    padding-left: 8px;
     flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
+    overflow: visible;
     scrollbar-width: none;
     -ms-overflow-style: none;
     -webkit-overflow-scrolling: touch;
@@ -6421,7 +7666,7 @@ registerOverlay({
   }
 
   .indicator-toolbar {
-    padding-left: 12px;
+    padding-left: 8px;
   }
 
   .kline-chart-container {
@@ -6502,6 +7747,64 @@ registerOverlay({
     height: calc(100% - 45px) !important;
     min-height: 300px !important;
     max-height: calc(100% - 45px) !important;
+  }
+}
+</style>
+
+<style lang="less">
+.chart-indicator-menu .ant-dropdown-menu {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(150px, 1fr));
+  gap: 2px;
+  min-width: 330px;
+  max-height: 360px;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid #e0e3eb;
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(19, 23, 34, 0.14);
+}
+
+.chart-indicator-menu .ant-dropdown-menu-item {
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 5px;
+}
+
+.chart-indicator-menu .indicator-library-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.chart-indicator-menu .indicator-library-menu__item > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chart-indicator-menu--dark .ant-dropdown-menu {
+  color: #d1d4dc;
+  background: #1d1f24;
+  border-color: #36383f;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
+}
+
+.chart-indicator-menu--dark .ant-dropdown-menu-item {
+  color: #d1d4dc;
+}
+
+.chart-indicator-menu--dark .ant-dropdown-menu-item:hover {
+  color: #fff;
+  background: #292c33;
+}
+
+@media (max-width: 640px) {
+  .chart-indicator-menu .ant-dropdown-menu {
+    grid-template-columns: minmax(180px, 1fr);
+    min-width: 240px;
   }
 }
 </style>
