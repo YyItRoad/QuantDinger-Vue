@@ -43,7 +43,9 @@ jobs:
             stat -c 'Environment file owner and mode: %u:%g %a' .env
             printf "Deploy UID: %s\n" "$(id -u)"
             [[ "$previous" == ghcr.io/yyitroad/quantdinger-frontend:manual-1a84b7a || "$previous" == "$image" ]]
-            [[ -f .env && ! -L .env && -w .env && "$(stat -c %a .env)" == 600 ]]
+            [[ -f .env && ! -L .env && -w .env && "$(stat -c %u .env)" == "$(id -u)" ]]
+            chmod 600 .env
+            [[ "$(stat -c %a .env)" == 600 ]]
             [[ "$(docker inspect -f '{{.State.Health.Status}}' "$backend")" == healthy ]]
             docker pull "$image"
 
