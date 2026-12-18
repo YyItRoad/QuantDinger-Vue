@@ -173,6 +173,15 @@ export function getManagedPositionSnapshot (params = {}) {
   })
 }
 
+// 只有用户点击同步才请求交易所。POST 返回提交后的持仓，页面无需再发 GET。
+export function syncManagedPositionSnapshot (data) {
+  return request({
+    url: api.managedPositionSnapshot,
+    method: 'post',
+    data
+  })
+}
+
 export function getManagedAccountPositions (params = {}) {
   return request({
     url: api.managedAccountPositions,

@@ -184,13 +184,11 @@
 import { tradePlanSourceRoute } from '@/views/trade-plans/navigation'
 import { mapState } from 'vuex'
 import { listExchangeCredentials } from '@/api/credentials'
-import { createManagedAccountStrategy, getManagedAccountPositions, getManagedPositionSnapshot, getPositionManagementTradeHistory, updatePositionManagementReasons } from '@/api/strategy'
+import { createManagedAccountStrategy, getManagedAccountPositions, getManagedPositionSnapshot, syncManagedPositionSnapshot, getPositionManagementTradeHistory, updatePositionManagementReasons } from '@/api/strategy'
 import { formatExchangeCredentialLabel } from '@/utils/exchangeCredential'
 import {
-  accountPositionSnapshotCacheKey,
   buildManagedStrategyInitialConfig,
   buildManagedStrategyRequest,
-  cacheableAccountPositionSnapshot,
   formatTradeHistoryNumber,
   formatTradeHistoryTime,
   mergeManagedPositionRows,
@@ -198,37 +196,6 @@ import {
   selectableSnapshotCredentials
 } from '@/utils/positionManager'
 import ManagedStrategyEditor from './components/ManagedStrategyEditor.vue'
-
-const POSITION_SNAPSHOT_CACHE_TTL_MS = 24 * 60 * 60 * 1000
-const POSITION_SNAPSHOT_CACHE_NAMESPACE = 'qd:cache:'
-
-function readPositionSnapshotCache (key) {
-  try {
-    const raw = sessionStorage.getItem(POSITION_SNAPSHOT_CACHE_NAMESPACE + String(key))
-    if (!raw) return null
-    const parsed = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object') return null
-    if (typeof parsed.e !== 'number' || Date.now() > parsed.e) {
-      try { sessionStorage.removeItem(POSITION_SNAPSHOT_CACHE_NAMESPACE + String(key)) } catch (_) {}
-      return null
-    }
-    return parsed.v
-  } catch (_) {
-    return null
-  }
-}
-
-function writePositionSnapshotCache (key, value, ttlMs) {
-  try {
-    const payload = JSON.stringify({
-      v: value,
-      e: Date.now() + Math.max(0, Number(ttlMs) || 0)
-    })
-    sessionStorage.setItem(POSITION_SNAPSHOT_CACHE_NAMESPACE + String(key), payload)
-  } catch (_) {
-    // ignore — quota / privacy mode
-  }
-}
 
 const HISTORY_PAGE_SIZE = 20
 const HISTORY_FIELD_LABELS_ZH = {
@@ -333,8 +300,7 @@ export default {
   },
   computed: {
     ...mapState({
-      navTheme: state => state.app.theme,
-      currentUser: state => state.user.info
+      navTheme: state => state.app.theme
     }),
     isDarkTheme () {
       return this.navTheme === 'dark' || this.navTheme === 'realdark'
@@ -494,6 +460,9 @@ export default {
       if (tab === 'positions') await this.loadPositions()
     },
     async handleCredentialChange () {
+      // 切换账户先清除旧展示，防止新账户查询失败后仍能操作上一个账户的仓位。
+      this.positions = []
+      this.fetchedAt = ''
       this.historyPage = 1
       this.historyItems = []
       this.historyTotal = 0
@@ -554,7 +523,7 @@ export default {
     },
     async handleManagedStrategySaved () {
       this.closeManagedStrategyEditor()
-      await this.syncPositions()
+      await this.loadPositions()
     },
     async loadCredentials () {
       this.loadingCredentials = true
@@ -572,13 +541,6 @@ export default {
       } finally {
         this.loadingCredentials = false
       }
-    },
-    snapshotCacheKey () {
-      const user = this.currentUser || {}
-      return accountPositionSnapshotCacheKey(
-        user.id || user.userId,
-        this.selectedCredentialId
-      )
     },
     applyPositionData (snapshot, managedRows) {
       const positions = requireCompleteAccountSnapshot(snapshot)
@@ -599,30 +561,30 @@ export default {
       this.syncing = true
       this.errorMessage = ''
       this.warningMessage = ''
+      // 页面初始化、切换和接管后的刷新只查数据库。管理归属仍由原接口返回。
+      const readSnapshot = forceExchange ? syncManagedPositionSnapshot : getManagedPositionSnapshot
+      const params = { credential_id: this.selectedCredentialId }
+      const failure = this.$t(forceExchange ? 'positionManager.syncFailed' : 'positionManager.loadFailed')
       try {
-        const params = { credential_id: this.selectedCredentialId }
-        const cacheKey = this.snapshotCacheKey()
-        let snapshot = !forceExchange && cacheKey ? readPositionSnapshotCache(cacheKey) : null
-        const requests = [getManagedAccountPositions(params)]
-        if (!snapshot) requests.push(getManagedPositionSnapshot(params))
-        const [managedResponse, snapshotResponse] = await Promise.all(requests)
+        const [managedResponse, snapshotResponse] = await Promise.all([
+          getManagedAccountPositions(params),
+          readSnapshot(params)
+        ])
         if (!managedResponse || managedResponse.code !== 1) {
-          throw new Error((managedResponse && managedResponse.msg) || this.$t('positionManager.managementFailed'))
+          this.errorMessage = this.$t('positionManager.managementFailed')
+          return
         }
-        if (!snapshot) {
-          if (!snapshotResponse || snapshotResponse.code !== 1) {
-            throw new Error((snapshotResponse && snapshotResponse.msg) || this.$t('positionManager.syncFailed'))
-          }
-          snapshot = cacheableAccountPositionSnapshot(responseData(snapshotResponse))
-          requireCompleteAccountSnapshot(snapshot)
-          if (cacheKey) writePositionSnapshotCache(cacheKey, snapshot, POSITION_SNAPSHOT_CACHE_TTL_MS)
+        if (!snapshotResponse || snapshotResponse.code !== 1) {
+          this.errorMessage = failure
+          return
         }
-        this.applyPositionData(snapshot, responseData(managedResponse).items || [])
-        if (forceExchange || snapshotResponse) {
+        this.applyPositionData(responseData(snapshotResponse), responseData(managedResponse).items || [])
+        if (forceExchange) {
           this.$message.success(this.positions.length ? this.$t('positionManager.syncSuccess') : this.$t('positionManager.syncEmpty'))
         }
-      } catch (error) {
-        this.notifyError(error, this.$t('positionManager.syncFailed'))
+      } catch (_) {
+        // 同步失败仅提示，保留同一账户上一次成功读取的仓位和时间。
+        this.errorMessage = failure
       } finally {
         this.syncing = false
       }
